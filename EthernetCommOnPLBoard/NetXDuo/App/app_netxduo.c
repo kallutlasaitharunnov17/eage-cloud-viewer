@@ -717,7 +717,7 @@ VOID App_TCP_Thread_Entry(ULONG thread_input)
     while (1)
     {
         /* Fetch one snapshot */
-        status = camera_fetch_snapshot(image_buffer, IMAGE_BUFFER_SIZE_CAM, &image_len, &keep_alive);
+        status = camera_fetch_snapshot(image_buffer, IMAGE_BUFFER_SIZE, &image_len, &keep_alive);
 
         if (status == NX_SUCCESS)
         {
@@ -743,7 +743,7 @@ VOID App_TCP_Thread_Entry(ULONG thread_input)
         {
             camera_disconnect();
             tx_thread_sleep(NX_IP_PERIODIC_RATE / 2);
-            memset(image_buffer, 0, IMAGE_BUFFER_SIZE_CAM);
+            memset(image_buffer, 0, IMAGE_BUFFER_SIZE);
 
             /* Wait for next period */
             //tx_thread_sleep(SNAPSHOT_PERIOD_SEC * NX_IP_PERIODIC_RATE);

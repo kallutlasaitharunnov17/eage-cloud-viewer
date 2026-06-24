@@ -18,23 +18,16 @@
 
 unsigned char temp_buffer[CHUNK_SIZE+100] = {0};
 
-
-//#define IMAGE_TRANSFER_BUFFER_SIZE 1024 * 1 //this shall be modified to 250K for transfer image program
-
 //JPEG image data
 unsigned char jpeg_data[IMAGE_TRANSFER_BUFFER_SIZE];
 extern ULONG image_length_global;
-//extern char image_buffer[IMAGE_BUFFER_SIZE];
 /* Private macro -------------------------------------------------------------*/
 /* USER CODE BEGIN PM */
-//#define IMAGE_BUFFER_SIZE 20000
 /* USER CODE END PM */
 
 uint8_t count = 0;
 uint16_t idx = 0;
 uint16_t length_of_message = 0;
-//uint8_t image[IMAGE_BUFFER_SIZE] = {0};
-extern uint8_t image_buffer[IMAGE_BUFFER_SIZE];
 eState_t state = NO_MESSAGE;
 uint32_t errorStepNumber = 0;
 uint32_t len_offset = 0;
@@ -46,10 +39,10 @@ uint32_t imageTransmittedCount = 0;
 uint32_t chunk_num = 0;
 uint32_t remaining_image_size = 0;
 uint32_t chunk_size = 0;
+uint32_t total_image_size = 0;
+extern uint8_t image_buffer[IMAGE_BUFFER_SIZE];
 extern char baseClientId[20];
 extern uint32_t clientIdCount;
-uint32_t total_image_size = 0;
-
 extern uint32_t gcrc;
 extern QIACT_Info_t info;
 
@@ -151,6 +144,8 @@ void transfer_image(const char *mqtt_broker_hostname, const char *apn)
 	//end of jpeg image
 	jpeg_data[dataSize - 2] = 0xFF;
 	jpeg_data[dataSize - 1] = 0xD9;
+
+	start_USART_DMA(&huart3, response, RX_BUFFER_SIZE);
 
     // Step 1: Check communication
 	// Command: AT<CR><LF>
@@ -410,7 +405,6 @@ void publish_image_data()
 	uint8_t cmd[128] = {0};
 	uint8_t topic[64] = {0};
 
-	//total_image_size = image_length_global;
 	remaining_image_size = total_image_size;
 	offset = 0;
 	chunk_num = 0;
@@ -531,14 +525,4 @@ void publish_image_data()
 		HAL_Delay(GAP_BETWEEN_CHUNKS_PUBLISHER);
 		count++;
 	}
-
-	//Introduce delay after publishing the message
-	//HAL_Delay(10000);
-	//HAL_Delay(5000);
-/*	if(chunk_num)
-	{
-		imageTransmittedCount++;
-		sprintf(data, "Number of images transmitted: %u\r\n", imageTransmittedCount);
-		HAL_UART_Transmit(&huart1, (uint8_t *)data, strlen(data), 1000);
-	}*/
 }

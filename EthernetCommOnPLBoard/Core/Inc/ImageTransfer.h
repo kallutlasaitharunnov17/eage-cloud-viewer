@@ -83,32 +83,29 @@ typedef enum DeviceMode {
 	SUBSCRIBER_MODE = 1
 } eDeviceMode;
 
-//#define PUBLISHER
+#define PUBLISHER
 
 #ifdef PUBLISHER
 
 #define IMAGE_TRANSFER_BUFFER_SIZE 1024 * 1
-#define IMAGE_BUFFER_SIZE 1024 * 1 // this image buffer size shall be changed to 250K while programming PL board for image reception
+#define IMAGE_BUFFER_SIZE 1024 * 160 // this image buffer size shall be changed to 250K while programming PL board for image reception
 #define RX_BUFFER_SIZE 1024 * 1
-//#define IMAGE_BUFFER_SIZE_CAM 1024 * 100
 
 #else
 
 #define IMAGE_TRANSFER_BUFFER_SIZE 1024 * 1
-#define IMAGE_BUFFER_SIZE 1024 * 100 // this image buffer size shall be changed to 250K while programming PL board for image reception
+#define IMAGE_BUFFER_SIZE 1024 * 10 // this image buffer size shall be changed to 250K while programming PL board for image reception
 #define RX_BUFFER_SIZE 1024 * 11
-//#define IMAGE_BUFFER_SIZE_CAM 1024 * 1
 
 #endif
 
-#define GAP_BETWEEN_CHUNKS_PUBLISHER 8000 // in milliseconds
+#define GAP_BETWEEN_CHUNKS_PUBLISHER 2000 // in milliseconds
 
 #define CHUNK_SIZE 1024 * 10
 
 #define MQTT_CLIENT_IDX      0      // EC200U MQTT client index
 #define MQTT_TOPIC           "image/data"
-#define MAX_MQTT_CHUNK_SIZE  2000   // Max safe payload per message (4 KB)
-//#define IMAGE_BUFFER_SIZE (160 * 1024)  // 100 KB buffer
+#define MAX_MQTT_CHUNK_SIZE  8000   // Max safe payload per message (4 KB)
 
 extern uint8_t count;
 extern uint16_t idx;
@@ -122,7 +119,6 @@ extern uint32_t total_data_length;
 extern uint32_t image_offset;
 extern char cmd[128];
 extern char data[100];
-//extern uint32_t old_pos, new_pos;
 
 extern UART_HandleTypeDef huart1;
 

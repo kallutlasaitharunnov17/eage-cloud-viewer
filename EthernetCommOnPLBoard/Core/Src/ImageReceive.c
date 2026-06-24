@@ -34,7 +34,7 @@ uint32_t chunk_count = 0;
 uint32_t timediff = 0;
 uint32_t dummySubscriptionSuccessCount = 0;
 uint32_t dummySubscriptionFailedCount = 0;
-char baseClientId[20] = "clientID23";
+char baseClientId[20] = "clientID24";
 uint32_t clientIdCount = 0;
 uint32_t prev_image_offset = 0;
 uint8_t prev_chunk_id = 0;
@@ -138,19 +138,19 @@ const uint8_t *dma_memmem_nocopy(const uint8_t *buf, size_t buf_size, size_t old
 }
 
 // Helper: send a block from circular buffer safely
-void send_circular_block_to_pc(const uint8_t *buf, size_t buf_size, size_t start, size_t len)
+void send_circular_block_to_pc(const uint8_t *buf, size_t buf_size, size_t start, size_t end)
 {
-    if (start + len <= buf_size)
+    if (end > start)
     {
         // contiguous region
-        HAL_UART_Transmit(&huart1, (uint8_t *)&buf[start], len, HAL_MAX_DELAY);
+        HAL_UART_Transmit(&huart1, (uint8_t *)&buf[start], end - start+1, HAL_MAX_DELAY);
     }
-    else
+    else if (end != start)
     {
         // wrapped region
         size_t tail_len = buf_size - start;
         HAL_UART_Transmit(&huart1, (uint8_t *)&buf[start], tail_len, HAL_MAX_DELAY);
-        HAL_UART_Transmit(&huart1, (uint8_t *)&buf[0], len - tail_len, HAL_MAX_DELAY);
+        HAL_UART_Transmit(&huart1, (uint8_t *)&buf[0], end, HAL_MAX_DELAY);
     }
 }
 
@@ -160,6 +160,9 @@ eState_t receive_data(char *out_buf, uint16_t buf_size, uint32_t timeout_ms)
     uint32_t old_pos   = buf_size - __HAL_DMA_GET_COUNTER(huart3.hdmarx);
     uint32_t new_pos   = old_pos;
     uint32_t prev_diff = 0;
+    uint32_t diff = 0;
+
+    uint32_t tickend = tickstart;
 
     // Reset state
     state = READY_TO_RECEIVE;
@@ -174,8 +177,18 @@ eState_t receive_data(char *out_buf, uint16_t buf_size, uint32_t timeout_ms)
 
     	new_pos = buf_size - __HAL_DMA_GET_COUNTER(huart3.hdmarx);
 
-    	//HAL_Delay(1000);
-    	tx_thread_sleep(TX_TIMER_TICKS_PER_SECOND);
+    	// --- Timeout check ---
+		tickend = HAL_GetTick();
+		diff = (tickend >= tickstart) ? (tickend - tickstart)
+											   : (UINT32_MAX - tickstart + tickend + 1);
+
+		if (diff >= timeout_ms)
+		{
+			tickstart = HAL_GetTick();
+			send_app_dummy_sub(); // keep MQTT alive
+		}
+
+    	//tx_thread_sleep(TX_TIMER_TICKS_PER_SECOND);
 
     	if(old_pos != new_pos)
     	{
@@ -189,23 +202,16 @@ eState_t receive_data(char *out_buf, uint16_t buf_size, uint32_t timeout_ms)
     		{
     			send_image_data_to_pc(&out_buf[old_pos], RX_BUFFER_SIZE-old_pos);
 
-    			//HAL_Delay(1);
-    			tx_thread_sleep(TX_TIMER_TICKS_PER_SECOND/1000);
+    			HAL_Delay(1);
+    			//tx_thread_sleep(TX_TIMER_TICKS_PER_SECOND/1000);
     			send_image_data_to_pc(&out_buf[0], new_pos);
     		}
     		old_pos = new_pos;
     	}
-
-        // --- Timeout check ---
-		uint32_t tickend = HAL_GetTick();
-		uint32_t diff = (tickend >= tickstart) ? (tickend - tickstart)
-											   : (UINT32_MAX - tickstart + tickend + 1);
-
-		if (diff >= timeout_ms)
-		{
-			tickstart = HAL_GetTick();
-			send_app_dummy_sub(); // keep MQTT alive
-		}
+    	else
+    	{
+    		HAL_Delay(1000);
+    	}
 
         continue;
 
@@ -610,7 +616,7 @@ void receive_image(const char *mqtt_broker_hostname, const char *apn)
 	// Command: AT+CSQ<CR><LF>
 	send_at_command("AT+CSQ\r\n");
 
-	if (!receive_response_wait_for("OK", response, RX_BUFFER_SIZE, 2000))
+	if (!receive_response_wait_for("OK\r\n", response, RX_BUFFER_SIZE, 2000))
 	{
 		printf("Failed to check signal quality\r\n");
 		errorStepNumber = 2;
@@ -629,14 +635,13 @@ void receive_image(const char *mqtt_broker_hostname, const char *apn)
 		}
 	}
 
-
-    HAL_Delay(100);
+    HAL_Delay(1000);
 
     // Step 3: Check if the SIM card is detected and ready
     // Command: AT+CPIN?<CR><LF>
     send_at_command("AT+CPIN?\r\n");
 
-    if (!receive_response_wait_for("OK", response, RX_BUFFER_SIZE, 2000))
+    if (!receive_response_wait_for("OK\r\n", response, RX_BUFFER_SIZE, 2000))
     {
         printf("Check SIM failed\r\n");
         errorStepNumber = 3;
@@ -653,7 +658,7 @@ void receive_image(const char *mqtt_broker_hostname, const char *apn)
     // Command: AT+CREG?<CR><LF>
 	send_at_command("AT+CREG?\r\n");
 
-	if (!receive_response_wait_for("OK", response, RX_BUFFER_SIZE, 3000))
+	if (!receive_response_wait_for("OK\r\n", response, RX_BUFFER_SIZE, 3000))
 	{
 		printf("Failed to check the network registration status\r\n");
 		errorStepNumber = 4;
@@ -671,7 +676,7 @@ void receive_image(const char *mqtt_broker_hostname, const char *apn)
 	// Command: AT+CGATT?<CR><LF>
 	send_at_command("AT+CGATT?\r\n");
 
-	if (!receive_response_wait_for("OK", response, RX_BUFFER_SIZE, 2000))
+	if (!receive_response_wait_for("OK\r\n", response, RX_BUFFER_SIZE, 2000))
 	{
 		printf("Failed to check if the modem is attached to the packet-switched (PS) service.\r\n");
 		errorStepNumber = 5;
@@ -690,7 +695,7 @@ void receive_image(const char *mqtt_broker_hostname, const char *apn)
     //char cmd[64];
     send_at_command("AT+QIDEACT=1\r\n");
 
-    if (!receive_response_wait_for("OK", response, RX_BUFFER_SIZE, 3000))
+    if (!receive_response_wait_for("OK\r\n", response, RX_BUFFER_SIZE, 3000))
 	{
 		printf("Failed to deactivate previous PDP if any\r\n");
 		state = DEACTIVATE_PREVIOUS_PDP_CONTEXT_FAILED;
@@ -710,7 +715,7 @@ void receive_image(const char *mqtt_broker_hostname, const char *apn)
 	snprintf(cmd, sizeof(cmd), "AT+QICSGP=1,1,\"%s\",\"\",\"\",1\r\n", apn);
 	send_at_command(cmd);
 
-	if (!receive_response_wait_for("OK", response, RX_BUFFER_SIZE, 5000))
+	if (!receive_response_wait_for("OK\r\n", response, RX_BUFFER_SIZE, 5000))
 	{
 		printf("Failed to set PDP context\r\n");
 		state = SET_PDP_CONTEXT_FAILED;
@@ -728,7 +733,7 @@ void receive_image(const char *mqtt_broker_hostname, const char *apn)
 	// Command: AT+QIACT=1 <CR><LF>
 	send_at_command("AT+QIACT=1\r\n");
 
-	if (!receive_response_wait_for("OK", response, RX_BUFFER_SIZE, 5000))
+	if (!receive_response_wait_for("OK\r\n", response, RX_BUFFER_SIZE, 5000))
 	{
 		printf("Failed to activate PDP\r\n");
 		errorStepNumber = 8;
@@ -746,7 +751,7 @@ void receive_image(const char *mqtt_broker_hostname, const char *apn)
 	// Command: AT+QIACT?<CR><LF>
 	send_at_command("AT+QIACT?\r\n");
 
-	if (!receive_response_wait_for("OK", response, RX_BUFFER_SIZE, 2000))
+	if (!receive_response_wait_for("OK\r\n", response, RX_BUFFER_SIZE, 2000))
 	{
 		printf("Failed to check IP address assigned\r\n");
 		errorStepNumber = 9;
@@ -759,7 +764,7 @@ void receive_image(const char *mqtt_broker_hostname, const char *apn)
 		state = IP_ADDRESS_ACQUIRE_SUCCESS;
 	}
 
-	HAL_Delay(10);
+	HAL_Delay(100);
 
 	//Send TCP Keepalive commands
 	//send_tcp_keep_alive_cmd();
@@ -783,7 +788,7 @@ void receive_image(const char *mqtt_broker_hostname, const char *apn)
 	{
 		state = OPEN_CONNECTION_SUCCESS;
 	}
-	HAL_Delay(20);
+	HAL_Delay(3000);
 
 	//Send MQTT Keepalive command
 	//send_mqtt_keep_alive_cmd();
@@ -807,7 +812,7 @@ void receive_image(const char *mqtt_broker_hostname, const char *apn)
 		state = CONNECTION_SUCCESS;
 	}
 
-	HAL_Delay(10);
+	HAL_Delay(1000);
 
 	// Step 12: Check the MQTT client connection status for each MQTT session.
 	// Command: AT+QMTCONN?<CR><LF>
@@ -825,7 +830,7 @@ void receive_image(const char *mqtt_broker_hostname, const char *apn)
 		state = CONNECTION_CHECK_SUCCESS;
 	}
 
-	HAL_Delay(10);
+	HAL_Delay(1000);
 
 	// Step 13: Subscribe to a topic
 	// Command: AT+QMTSUB=0,1,"image/data",2<CR><LF>

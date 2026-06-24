@@ -102,7 +102,7 @@ bool publish_data(const char *databuf, uint32_t dataLen)
 
 	if (!receive_response_wait_for("+QMTPUBEX: 0,0,0", response, RX_BUFFER_SIZE, 2000))
 	{
-		print("Failed to publish the data\r\n");
+		printf("Failed to publish the data\r\n");
 		errorStepNumber = 13;
 		state = TOPIC_PUBLISH_DATA_FAILED;
 
@@ -131,6 +131,8 @@ bool receive_response_wait_for(const char *expected, char *out_buf, uint16_t buf
         {
             if (parse_data(out_buf, buf_size, old_pos, new_pos, expected))
             {
+            	send_circular_block_to_pc(out_buf, buf_size, old_pos, new_pos);
+            	old_pos = new_pos;
                 return true;  // ✅ expected string found
             }
         }
@@ -146,6 +148,8 @@ bool receive_response_wait_for(const char *expected, char *out_buf, uint16_t buf
 			diff = 2^32 - tickstart + tickend;
 		}
     }
+
+    send_circular_block_to_pc(out_buf, buf_size, old_pos, new_pos);
 
     //if (parse_data(out_buf, buf_size, old_pos, new_pos, expected))
 	//{
