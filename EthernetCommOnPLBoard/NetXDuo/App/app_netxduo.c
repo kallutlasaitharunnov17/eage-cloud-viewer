@@ -220,46 +220,74 @@ UINT MX_NetXDuo_Init(VOID *memory_ptr)
 * @param thread_input: ULONG user argument used by the thread entry
 * @retval none
 */
+//static VOID App_Main_Thread_Entry(ULONG thread_input)
+//{
+//  UINT ret;
+//
+//  ret = nx_ip_address_change_notify(&IpInstance, ip_address_change_notify_callback, NULL);
+//  if (ret != NX_SUCCESS)
+//  {
+//    Error_Handler();
+//  }
+//
+//  ret = nx_dhcp_start(&DHCPClient);
+//  if (ret != NX_SUCCESS)
+//  {
+//    Error_Handler();
+//  }
+//
+//  /* wait until an IP address is ready */
+//  if (tx_semaphore_get(&Semaphore, TX_WAIT_FOREVER) != TX_SUCCESS)
+//  {
+//    Error_Handler();
+//  }
+//
+//  ret = nx_ip_address_get(&IpInstance, &IpAddress, &NetMask);
+//
+//  if (ret != TX_SUCCESS)
+//  {
+//    Error_Handler();
+//  }
+//
+//  PRINT_IP_ADDRESS(IpAddress);
+//
+//  /* the network is correctly initialized, start the TCP server thread */
+//  tx_thread_resume(&AppTCPThread);
+//
+//  /* this thread is not needed any more, relinquish it */
+//  tx_thread_relinquish();
+//
+//  return;
+//}
+
 static VOID App_Main_Thread_Entry(ULONG thread_input)
 {
-  UINT ret;
+    UINT ret;
 
-  ret = nx_ip_address_change_notify(&IpInstance, ip_address_change_notify_callback, NULL);
-  if (ret != NX_SUCCESS)
-  {
-    Error_Handler();
-  }
+    ULONG ip_address;
+    ULONG network_mask;
 
-  ret = nx_dhcp_start(&DHCPClient);
-  if (ret != NX_SUCCESS)
-  {
-    Error_Handler();
-  }
+    ip_address  = IP_ADDRESS(192,168,1,200);
+    network_mask = IP_ADDRESS(255,255,255,0);
 
-  /* wait until an IP address is ready */
-  if (tx_semaphore_get(&Semaphore, TX_WAIT_FOREVER) != TX_SUCCESS)
-  {
-    Error_Handler();
-  }
+    ret = nx_ip_address_set(&IpInstance, ip_address, network_mask);
+    if (ret != NX_SUCCESS)
+    {
+        Error_Handler();
+    }
+    ret = nx_ip_address_get(&IpInstance, &IpAddress, &NetMask);
+    if (ret != NX_SUCCESS)
+    {
+        Error_Handler();
+    }
 
-  ret = nx_ip_address_get(&IpInstance, &IpAddress, &NetMask);
+    PRINT_IP_ADDRESS(IpAddress);
 
-  if (ret != TX_SUCCESS)
-  {
-    Error_Handler();
-  }
+    tx_thread_resume(&AppTCPThread);
 
-  PRINT_IP_ADDRESS(IpAddress);
-
-  /* the network is correctly initialized, start the TCP server thread */
-  tx_thread_resume(&AppTCPThread);
-
-  /* this thread is not needed any more, relinquish it */
-  tx_thread_relinquish();
-
-  return;
+    tx_thread_relinquish();
+    return;
 }
-
 /**
 * @brief  IP Address change callback.
 * @param ip_instance: NX_IP instance registered for this callback.

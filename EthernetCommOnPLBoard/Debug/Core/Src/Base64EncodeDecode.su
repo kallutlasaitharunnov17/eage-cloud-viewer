@@ -1,2 +1,0 @@
-../Core/Src/Base64EncodeDecode.c:38:8:base64_encode	48	static
-../Core/Src/Base64EncodeDecode.c:65:8:base64_decode	48	static

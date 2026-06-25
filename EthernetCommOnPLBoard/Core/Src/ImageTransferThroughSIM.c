@@ -512,11 +512,13 @@ void publish_image_data()
 		{
 			//Send the image chunk along with the chunk size of two bytes
 			publish_data(temp_buffer, chunk_size+11);
+			send_image_data_to_pc(temp_buffer, chunk_size+11);
 		}
 		else
 		{
 			//Send the image chunk along with the chunk size of two bytes
 			publish_data(temp_buffer, chunk_size+3);
+			send_image_data_to_pc(temp_buffer, chunk_size+3);
 		}
 
 		chunk_num++;

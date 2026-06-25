@@ -1,9 +1,0 @@
-../NetXDuo/App/app_netxduo.c:85:6:MX_NetXDuo_Init	56	static
-../NetXDuo/App/app_netxduo.c:223:13:App_Main_Thread_Entry	32	static
-../NetXDuo/App/app_netxduo.c:269:13:ip_address_change_notify_callback	16	static
-../NetXDuo/App/app_netxduo.c:280:13:App_TCP_Thread_Entry_old	1288	static
-../NetXDuo/App/app_netxduo.c:522:13:camera_connect	40	static
-../NetXDuo/App/app_netxduo.c:563:13:camera_disconnect	8	static
-../NetXDuo/App/app_netxduo.c:574:13:camera_fetch_snapshot	1288	static
-../NetXDuo/App/app_netxduo.c:690:6:App_TCP_Thread_Entry	32	static
-../NetXDuo/App/app_netxduo.c:766:13:App_Link_Thread_Entry	40	static
