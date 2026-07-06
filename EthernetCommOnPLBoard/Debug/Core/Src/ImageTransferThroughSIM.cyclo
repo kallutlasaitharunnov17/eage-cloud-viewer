@@ -1,4 +1,0 @@
-../Core/Src/ImageTransferThroughSIM.c:64:6:parse_csq_response	4
-../Core/Src/ImageTransferThroughSIM.c:103:5:parse_qiact_response	3
-../Core/Src/ImageTransferThroughSIM.c:131:6:transfer_image	16
-../Core/Src/ImageTransferThroughSIM.c:407:6:publish_image_data	8
