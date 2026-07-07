@@ -1,0 +1,30 @@
+# Exclude database files
+*.db
+vision.db
+vision2.db
+
+# Exclude serial camera scripts as requested
+serial_camera.py
+
+# Exclude local runtime artifacts
+results/
+Images/
+
+# Exclude python bytecode and virtual environments
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.venv/
+env/
+venv/
+
+# Exclude git directories and metadata
+.git/
+.gitignore
+
+# Exclude IDE and system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
