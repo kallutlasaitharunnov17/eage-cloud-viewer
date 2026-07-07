@@ -4,7 +4,7 @@ An end-to-end IoT and AI-driven surveillance system. The application receives im
 
 ---
 
-## 🏗️ System Architecture Flow
+##  System Architecture Flow
 
 ```
 [Cellular Network / MQTT Broker]
@@ -30,16 +30,16 @@ An end-to-end IoT and AI-driven surveillance system. The application receives im
 
 ---
 
-## 🔌 Part 1: Hardware System
+##  Part 1: Hardware System
 
 The hardware components handle wireless network connectivity, cellular communication, and transferring data to the host PC.
 
-### 📦 Hardware Stack
+###  Hardware Stack
 *   **MCU Board**: STM32F767VITX development board running **ThreadX / NetXDuo RTOS**.
 *   **Cellular Modem**: Quectel EC200U (LTE/SIM/eSIM) interface connected to STM32 UART3.
 *   **PC Interface**: USB-to-UART bridge connected to STM32 UART1 for data redirection.
 
-### 🚀 How to Run & Test (Hardware)
+###  How to Run & Test (Hardware)
 1.  **Open Project**: Import the `EthernetCommOnPLBoard/` project into **STM32CubeIDE**.
 2.  **Configuration**: Verify the MQTT broker hostname and APN configurations inside `Core/Src/main.c`.
 3.  **Build**: Click **Build** (hammer icon) in STM32CubeIDE to compile the project.
@@ -49,16 +49,16 @@ The hardware components handle wireless network connectivity, cellular communica
 
 ---
 
-## 🧠 Part 2: AI Application & Dashboard
+##  Part 2: AI Application & Dashboard
 
 The AI application processes incoming streams in-memory, saves logs/images in SQLite, and displays results on a Streamlit dashboard.
 
-### 📦 Software Stack
+###  Software Stack
 *   **Web Dashboard**: Streamlit (Python 3.8+).
 *   **In-Memory DB**: SQLite (`vision2.db`) storing raw image and results `BLOB`s.
 *   **CV Libraries**: OpenCV, FAISS, Ultralytics YOLOv8/YOLO12.
 
-### 🚀 How to Run & Test (AI Application)
+###  How to Run & Test (AI Application)
 
 #### 1. Setup Dependencies
 From a terminal, install the dependencies:
