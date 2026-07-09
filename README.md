@@ -80,6 +80,7 @@ The project demonstrates
 - External Power Supply
 
 ### Connections
+![Hardware setup](image.png)
 
 Camera
 → Ethernet
