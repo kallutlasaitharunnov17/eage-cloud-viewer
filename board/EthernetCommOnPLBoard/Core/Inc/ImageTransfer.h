@@ -83,23 +83,23 @@ typedef enum DeviceMode {
 	SUBSCRIBER_MODE = 1
 } eDeviceMode;
 
-#define PUBLISHER
+//#define PUBLISHER
 
 #ifdef PUBLISHER
 
 #define IMAGE_TRANSFER_BUFFER_SIZE 1024 * 1
-#define IMAGE_BUFFER_SIZE 1024 * 160 // this image buffer size shall be changed to 250K while programming PL board for image reception
+#define IMAGE_BUFFER_SIZE 1024 * 10 // this image buffer size shall be changed to 250K while programming PL board for image reception
 #define RX_BUFFER_SIZE 1024 * 1
 
 #else
 
 #define IMAGE_TRANSFER_BUFFER_SIZE 1024 * 1
-#define IMAGE_BUFFER_SIZE 1024 * 10 // this image buffer size shall be changed to 250K while programming PL board for image reception
+#define IMAGE_BUFFER_SIZE 1024 * 160 // this image buffer size shall be changed to 250K while programming PL board for image reception
 #define RX_BUFFER_SIZE 1024 * 11
 
 #endif
 
-#define GAP_BETWEEN_CHUNKS_PUBLISHER 2000 // in milliseconds
+#define GAP_BETWEEN_CHUNKS_PUBLISHER 8000 // in milliseconds
 
 #define CHUNK_SIZE 1024 * 10
 

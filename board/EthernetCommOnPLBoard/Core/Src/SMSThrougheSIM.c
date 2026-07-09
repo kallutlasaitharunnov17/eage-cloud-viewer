@@ -131,7 +131,7 @@ bool receive_response_wait_for(const char *expected, char *out_buf, uint16_t buf
         {
             if (parse_data(out_buf, buf_size, old_pos, new_pos, expected))
             {
-            	send_circular_block_to_pc(out_buf, buf_size, old_pos, new_pos);
+//            	send_circular_block_to_pc(out_buf, buf_size, old_pos, new_pos);
             	old_pos = new_pos;
                 return true;  // ✅ expected string found
             }
@@ -149,7 +149,7 @@ bool receive_response_wait_for(const char *expected, char *out_buf, uint16_t buf
 		}
     }
 
-    send_circular_block_to_pc(out_buf, buf_size, old_pos, new_pos);
+//    send_circular_block_to_pc(out_buf, buf_size, old_pos, new_pos);
 
     //if (parse_data(out_buf, buf_size, old_pos, new_pos, expected))
 	//{
