@@ -25,6 +25,7 @@
 /* USER CODE BEGIN Includes */
 #include "nx_stm32_eth_config.h"
 #include "ImageTransfer.h"
+#include "gps.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -33,6 +34,7 @@
 TX_THREAD AppMainThread;
 TX_THREAD AppTCPThread;
 TX_THREAD AppLinkThread;
+TX_THREAD GPSThread;
 
 TX_SEMAPHORE Semaphore;
 
@@ -73,6 +75,7 @@ extern uint32_t total_image_size;
 static VOID App_Main_Thread_Entry(ULONG thread_input);
 static VOID App_TCP_Thread_Entry(ULONG thread_input);
 static VOID App_Link_Thread_Entry(ULONG thread_input);
+static VOID gps_thread_entry(ULONG thread_input);
 
 static VOID ip_address_change_notify_callback(NX_IP *ip_instance, VOID *ptr);
 extern void publish_image_data();
@@ -200,6 +203,22 @@ UINT MX_NetXDuo_Init(VOID *memory_ptr)
     return NX_NOT_ENABLED;
   }
 
+
+  /* Allocate memory for GPS thread */
+  if (tx_byte_allocate(byte_pool, (VOID **)&pointer, 2 * DEFAULT_MEMORY_SIZE, TX_NO_WAIT) != TX_SUCCESS)
+  {
+      return TX_POOL_ERROR;
+  }
+
+  /* Create GPS thread */
+  ret = tx_thread_create(&GPSThread, "GPS Thread", gps_thread_entry, 0, pointer, 2 * DEFAULT_MEMORY_SIZE, DEFAULT_PRIORITY, DEFAULT_PRIORITY, TX_NO_TIME_SLICE, TX_AUTO_START);
+
+  if (ret != TX_SUCCESS)
+  {
+      return NX_NOT_ENABLED;
+  }
+
+
   /* create the DHCP client */
   ret = nx_dhcp_create(&DHCPClient, &IpInstance, "DHCP Client");
 
@@ -287,6 +306,15 @@ static VOID App_Main_Thread_Entry(ULONG thread_input)
 
     tx_thread_relinquish();
     return;
+}
+
+void gps_thread_entry(ULONG arg)
+{
+    while (1)
+    {
+        GPS_Process();
+        tx_thread_sleep(1);    // 1 tick
+    }
 }
 /**
 * @brief  IP Address change callback.
@@ -744,6 +772,9 @@ VOID App_TCP_Thread_Entry(ULONG thread_input)
 
     while (1)
     {
+    	/*starting GPS process*/
+//    	GPS_Process();
+
         /* Fetch one snapshot */
         status = camera_fetch_snapshot(image_buffer, IMAGE_BUFFER_SIZE, &image_len, &keep_alive);
 

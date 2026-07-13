@@ -1,0 +1,4 @@
+../Core/Src/ImageTransferThroughSIM.c:59:6:parse_csq_response	40	static
+../Core/Src/ImageTransferThroughSIM.c:98:5:parse_qiact_response	80	static
+../Core/Src/ImageTransferThroughSIM.c:126:6:transfer_image	56	static
+../Core/Src/ImageTransferThroughSIM.c:404:6:publish_image_data	216	static

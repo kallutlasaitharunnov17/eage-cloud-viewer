@@ -15,6 +15,7 @@
 #include "SMSThroughSIM.h"
 #include "ImageTransfer.h"
 #include "tx_port.h"
+#include "gps.h"
 
 unsigned char temp_buffer[CHUNK_SIZE+100] = {0};
 
@@ -45,6 +46,7 @@ extern char baseClientId[20];
 extern uint32_t clientIdCount;
 extern uint32_t gcrc;
 extern QIACT_Info_t info;
+extern GPS_t gps;
 
 /* Private function prototypes -----------------------------------------------*/
 void transfer_image(const char *mqtt_broker_hostname, const char *apn);
@@ -401,6 +403,7 @@ void transfer_image(const char *mqtt_broker_hostname, const char *apn)
 
 void publish_image_data()
 {
+
 	uint32_t offset = 0;
 	uint8_t cmd[128] = {0};
 	uint8_t topic[64] = {0};
@@ -418,7 +421,7 @@ void publish_image_data()
 		{
 			if(chunk_num == 0)
 			{
-				chunk_size = CHUNK_SIZE-11;
+				chunk_size = CHUNK_SIZE-27;
 			}
 			else
 			{
@@ -445,7 +448,7 @@ void publish_image_data()
 		if(chunk_num == 0)
 		{
 			snprintf(cmd, sizeof(cmd), "AT+QMTPUBEX=0,%u,0,0,\"%s\",%u\r\n",
-				0, topic, (unsigned int)chunk_size+11);
+				0, topic, (unsigned int)chunk_size+19);
 		}
 		else
 		{
@@ -475,8 +478,8 @@ void publish_image_data()
 			temp_buffer[0] = (chunk_num + 1) & 0x000000FF;
 
 			//Copy the chunk size into temporary buffer
-			temp_buffer[1] = ((chunk_size + 10) >> 8) & 0x000000FF;
-			temp_buffer[2] = (chunk_size + 10) & 0x000000FF;
+			temp_buffer[1] = ((chunk_size + 18) >> 8) & 0x000000FF;
+			temp_buffer[2] = (chunk_size + 18) & 0x000000FF;
 
 			//Copy the total image length into temporary buffer
 			temp_buffer[3] = (total_image_size >> 24) & 0x000000FF;
@@ -490,8 +493,11 @@ void publish_image_data()
 			temp_buffer[9] = (gcrc >> 8) & 0x000000FF;
 			temp_buffer[10] = (gcrc) & 0x000000FF;
 
+			memcpy(&temp_buffer[11], &gps.latitude, sizeof(double));
+			memcpy(&temp_buffer[19], &gps.longitude, sizeof(double));
+
 			//Copy the image chunk to the temporary buffer
-			memcpy(temp_buffer+11, image_buffer+offset, chunk_size);
+			memcpy(temp_buffer + 27, image_buffer + offset, chunk_size);
 		}
 		else
 		{
@@ -511,8 +517,8 @@ void publish_image_data()
 		if(chunk_num == 0)
 		{
 			//Send the image chunk along with the chunk size of two bytes
-			publish_data(temp_buffer, chunk_size+11);
-			send_image_data_to_pc(temp_buffer, chunk_size+11);
+			publish_data(temp_buffer, chunk_size+27);
+			send_image_data_to_pc(temp_buffer, chunk_size+27);
 		}
 		else
 		{
