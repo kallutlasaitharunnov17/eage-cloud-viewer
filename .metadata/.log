@@ -233,3 +233,52 @@ java.lang.IllegalStateException: Call stack for thread main
 
 !ENTRY org.eclipse.cdt.core 1 0 2026-07-06 15:39:30.362
 !MESSAGE Indexed 'EthernetCommOnPLBoard' (681 sources, 216 headers) in 13.7 sec: 30,053 declarations; 144,344 references; 11 unresolved inclusions; 84 syntax errors; 2,025 unresolved names (1.1%)
+!SESSION 2026-07-09 10:47:37.052 -----------------------------------------------
+eclipse.buildId=Version 1.19.0
+java.version=21.0.3
+java.vendor=Eclipse Adoptium
+BootLoader constants: OS=win32, ARCH=x86_64, WS=win32, NL=en_IN
+Framework arguments:  C:\Users\ajayk\Defense\EthernetCommOnPLBoard\.cproject
+Command-line arguments:  -os win32 -ws win32 -arch x86_64 C:\Users\ajayk\Defense\EthernetCommOnPLBoard\.cproject
+
+!ENTRY com.st.stm32cube.ide.mcu.informationcenter 4 4 2026-07-09 10:47:50.778
+!MESSAGE CubeMX plugin appears to be active, Log4j initialization might be too late.
+
+!ENTRY com.st.stm32cube.ide.mcu.informationcenter 1 1 2026-07-09 10:47:50.780
+!MESSAGE Log4j2 initialized with config file C:\Users\ajayk\Defense\.metadata\.log4j2.xml
+
+!ENTRY com.st.stm32cube.ide.mcu.ide 1 1 2026-07-09 10:47:56.151
+!MESSAGE Started RMI Server, listening on port 41337
+
+!ENTRY org.eclipse.cdt.core 1 0 2026-07-09 10:48:07.911
+!MESSAGE Indexed 'EthernetCommOnPLBoard' (680 sources, 167 headers) in 11.4 sec: 23,863 declarations; 136,995 references; 2 unresolved inclusions; 42 syntax errors; 294 unresolved names (0.18%)
+!SESSION 2026-07-09 11:48:52.715 -----------------------------------------------
+eclipse.buildId=Version 1.19.0
+java.version=21.0.3
+java.vendor=Eclipse Adoptium
+BootLoader constants: OS=win32, ARCH=x86_64, WS=win32, NL=en_IN
+Command-line arguments:  -os win32 -ws win32 -arch x86_64 -data C:\Users\ajayk\Defense
+
+!ENTRY com.st.stm32cube.ide.mcu.informationcenter 4 4 2026-07-09 11:48:58.268
+!MESSAGE CubeMX plugin appears to be active, Log4j initialization might be too late.
+
+!ENTRY com.st.stm32cube.ide.mcu.informationcenter 1 1 2026-07-09 11:48:58.283
+!MESSAGE Log4j2 initialized with config file C:\Users\ajayk\Defense\.metadata\.log4j2.xml
+
+!ENTRY com.st.stm32cube.ide.mcu.ide 1 1 2026-07-09 11:49:04.033
+!MESSAGE Started RMI Server, listening on port 41337
+!SESSION 2026-07-13 16:26:17.928 -----------------------------------------------
+eclipse.buildId=Version 1.19.0
+java.version=21.0.3
+java.vendor=Eclipse Adoptium
+BootLoader constants: OS=win32, ARCH=x86_64, WS=win32, NL=en_IN
+Command-line arguments:  -os win32 -ws win32 -arch x86_64
+
+!ENTRY com.st.stm32cube.ide.mcu.informationcenter 4 4 2026-07-13 16:26:40.764
+!MESSAGE CubeMX plugin appears to be active, Log4j initialization might be too late.
+
+!ENTRY com.st.stm32cube.ide.mcu.informationcenter 1 1 2026-07-13 16:26:40.783
+!MESSAGE Log4j2 initialized with config file C:\Users\ajayk\Defense\.metadata\.log4j2.xml
+
+!ENTRY com.st.stm32cube.ide.mcu.ide 1 1 2026-07-13 16:26:49.097
+!MESSAGE Started RMI Server, listening on port 41337
