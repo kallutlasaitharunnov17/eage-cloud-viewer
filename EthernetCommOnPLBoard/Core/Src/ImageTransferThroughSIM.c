@@ -448,7 +448,7 @@ void publish_image_data()
 		if(chunk_num == 0)
 		{
 			snprintf(cmd, sizeof(cmd), "AT+QMTPUBEX=0,%u,0,0,\"%s\",%u\r\n",
-				0, topic, (unsigned int)chunk_size+19);
+				0, topic, (unsigned int)chunk_size+27);
 		}
 		else
 		{
@@ -478,8 +478,8 @@ void publish_image_data()
 			temp_buffer[0] = (chunk_num + 1) & 0x000000FF;
 
 			//Copy the chunk size into temporary buffer
-			temp_buffer[1] = ((chunk_size + 18) >> 8) & 0x000000FF;
-			temp_buffer[2] = (chunk_size + 18) & 0x000000FF;
+			temp_buffer[1] = ((chunk_size + 24) >> 8) & 0x000000FF;
+			temp_buffer[2] = (chunk_size + 24) & 0x000000FF;
 
 			//Copy the total image length into temporary buffer
 			temp_buffer[3] = (total_image_size >> 24) & 0x000000FF;
