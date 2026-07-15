@@ -200,6 +200,8 @@ def init_db():
             filename TEXT UNIQUE NOT NULL,
             path TEXT,
             data BLOB,
+            latitude REAL DEFAULT 0.0,
+            longitude REAL DEFAULT 0.0,
             status TEXT DEFAULT 'NEW',  -- NEW | PROCESSING | DONE | FAILED
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -215,6 +217,8 @@ def init_db():
             output_image_bytes BLOB,
             faces_detected INTEGER,
             result_json TEXT,
+            latitude REAL DEFAULT 0.0,
+            longitude REAL DEFAULT 0.0,
             status TEXT DEFAULT 'SUCCESS',  -- SUCCESS | FAILED
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (input_image_id) REFERENCES input_images(id)
@@ -230,6 +234,8 @@ def init_db():
             output_image_bytes BLOB,
             persons_detected INTEGER,
             distances TEXT,
+            latitude REAL DEFAULT 0.0,
+            longitude REAL DEFAULT 0.0,
             status TEXT DEFAULT 'SUCCESS',
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (input_image_id) REFERENCES input_images(id)
@@ -245,23 +251,33 @@ def init_db():
             output_image_bytes BLOB,
             objects_detected INTEGER,
             result_json TEXT,
+            latitude REAL DEFAULT 0.0,
+            longitude REAL DEFAULT 0.0,
             status TEXT DEFAULT 'SUCCESS',
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (input_image_id) REFERENCES input_images(id)
         )
     """)
 
+    # Run migrations to dynamically add columns if tables already exist
+    for table in ["input_images", "face_results", "pose_results", "object_results"]:
+        for col in ["latitude", "longitude"]:
+            try:
+                cursor.execute(f"ALTER TABLE {table} ADD COLUMN {col} REAL DEFAULT 0.0")
+            except sqlite3.OperationalError:
+                pass
+
     conn.commit()
     conn.close()
 
-def insert_input_image(filename, path=None, data=None):
+def insert_input_image(filename, path=None, data=None, latitude=0.0, longitude=0.0):
     conn = get_connection()
     cursor = conn.cursor()
 
     cursor.execute("""
-        INSERT OR IGNORE INTO input_images (filename, path, data)
-        VALUES (?, ?, ?)
-    """, (filename, path, data))
+        INSERT OR IGNORE INTO input_images (filename, path, data, latitude, longitude)
+        VALUES (?, ?, ?, ?, ?)
+    """, (filename, path, data, latitude, longitude))
 
     conn.commit()
     conn.close()
@@ -273,7 +289,7 @@ def get_new_images():
     cursor = conn.cursor()
 
     cursor.execute("""
-        SELECT id, filename, path, data
+        SELECT id, filename, path, data, latitude, longitude
         FROM input_images
         WHERE status = 'NEW'
         ORDER BY created_at ASC
@@ -333,9 +349,21 @@ def mark_failed(image_id):
 
 
 
-def insert_face_result(input_image_id, output_path, results, status="SUCCESS", output_image_bytes=None):
+def insert_face_result(input_image_id, output_path, results, status="SUCCESS", output_image_bytes=None, latitude=0.0, longitude=0.0):
     conn = get_connection()
     cursor = conn.cursor()
+
+    if isinstance(results, dict) and "faces" in results:
+        structured_results = results
+        faces_len = len(results.get("faces", []))
+    else:
+        structured_results = {
+            "latitude": latitude,
+            "longitude": longitude,
+            "faces": results
+        }
+        faces_len = len(results) if results else 0
+
     cursor.execute("""
         INSERT INTO face_results (
             input_image_id,
@@ -343,23 +371,37 @@ def insert_face_result(input_image_id, output_path, results, status="SUCCESS", o
             output_image_bytes,
             faces_detected,
             result_json,
+            latitude,
+            longitude,
             status
         )
-        VALUES (?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         input_image_id,
         output_path,
         output_image_bytes,
-        len(results),
-        json.dumps(results, cls=NpEncoder),
+        faces_len,
+        json.dumps(structured_results, cls=NpEncoder),
+        latitude,
+        longitude,
         status
     ))
     conn.commit()
     conn.close()
 
-def insert_pose_result(input_image_id, output_path, persons_detected, distances, status="SUCCESS", output_image_bytes=None):
+def insert_pose_result(input_image_id, output_path, persons_detected, distances, status="SUCCESS", output_image_bytes=None, latitude=0.0, longitude=0.0):
     conn = get_connection()
     cursor = conn.cursor()
+
+    if isinstance(distances, dict) and "distances" in distances:
+        structured_distances = distances
+    else:
+        structured_distances = {
+            "latitude": latitude,
+            "longitude": longitude,
+            "distances": distances
+        }
+
     cursor.execute("""
         INSERT INTO pose_results (
             input_image_id,
@@ -367,23 +409,37 @@ def insert_pose_result(input_image_id, output_path, persons_detected, distances,
             output_image_bytes,
             persons_detected,
             distances,
+            latitude,
+            longitude,
             status
         )
-        VALUES (?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         input_image_id,
         output_path,
         output_image_bytes,
         persons_detected,
-        json.dumps(distances, cls=NpEncoder),
+        json.dumps(structured_distances, cls=NpEncoder),
+        latitude,
+        longitude,
         status
     ))
     conn.commit()
     conn.close()
 
-def insert_object_result(input_image_id, output_path, objects_detected, results_json, status="SUCCESS", output_image_bytes=None):
+def insert_object_result(input_image_id, output_path, objects_detected, results_json, status="SUCCESS", output_image_bytes=None, latitude=0.0, longitude=0.0):
     conn = get_connection()
     cursor = conn.cursor()
+
+    if isinstance(results_json, dict) and "objects" in results_json:
+        structured_results = results_json
+    else:
+        structured_results = {
+            "latitude": latitude,
+            "longitude": longitude,
+            "objects": results_json
+        }
+
     cursor.execute("""
         INSERT INTO object_results (
             input_image_id,
@@ -391,15 +447,19 @@ def insert_object_result(input_image_id, output_path, objects_detected, results_
             output_image_bytes,
             objects_detected,
             result_json,
+            latitude,
+            longitude,
             status
         )
-        VALUES (?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         input_image_id,
         output_path,
         output_image_bytes,
         objects_detected,
-        json.dumps(results_json, cls=NpEncoder),
+        json.dumps(structured_results, cls=NpEncoder),
+        latitude,
+        longitude,
         status
     ))
     conn.commit()

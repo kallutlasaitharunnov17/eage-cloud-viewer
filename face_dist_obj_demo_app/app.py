@@ -43,9 +43,10 @@ st.subheader("Incoming Images")
 if not new_images:
     st.info("Waiting for new images...")
 else:
-    for image_id, filename, image_path, image_bytes in new_images:
+    for image_id, filename, image_path, image_bytes, latitude, longitude in new_images:
         st.markdown("---")
         st.subheader(f"Processing: {filename}")
+        st.write(f"**GPS Coordinates:** Latitude: `{latitude:.8f}`, Longitude: `{longitude:.8f}`")
 
         # mark PROCESSING
         mark_processing(image_id)
@@ -70,13 +71,19 @@ else:
             st.markdown("### 🧑 Face Recognition")
             img_face, face_results = recognize_faces_in_image(image_np)
 
+            structured_face_results = {
+                "latitude": latitude if latitude is not None else 0.0,
+                "longitude": longitude if longitude is not None else 0.0,
+                "faces": face_results
+            }
+
             if img_face is not None:
                 st.image(img_face, channels="BGR")
                 success, encoded_img = cv2.imencode('.jpg', img_face)
                 img_face_bytes = encoded_img.tobytes() if success else None
-                insert_face_result(image_id, None, face_results, output_image_bytes=img_face_bytes)
+                insert_face_result(image_id, None, face_results, output_image_bytes=img_face_bytes, latitude=latitude, longitude=longitude)
             if face_results:
-                st.json(face_results)
+                st.json(structured_face_results)
             else:
                 st.info("No faces detected")
 
@@ -84,12 +91,19 @@ else:
             st.markdown("### 🧍 Pose Distance Estimation")
             img_pose, distances = process_image(image_np)
 
+            structured_distances = {
+                "latitude": latitude if latitude is not None else 0.0,
+                "longitude": longitude if longitude is not None else 0.0,
+                "distances": distances
+            }
+
             if img_pose is not None:
                 st.image(img_pose, channels="BGR")
                 success, encoded_img = cv2.imencode('.jpg', img_pose)
                 img_pose_bytes = encoded_img.tobytes() if success else None
-                insert_pose_result(image_id, None, len(distances), distances, output_image_bytes=img_pose_bytes)
+                insert_pose_result(image_id, None, len(distances), distances, output_image_bytes=img_pose_bytes, latitude=latitude, longitude=longitude)
             if distances:
+                st.json(structured_distances)
                 st.write([
                     f"Person {i+1}: {d/100:.2f} m" if d else f"Person {i+1}: N/A"
                     for i, d in enumerate(distances)
@@ -101,11 +115,19 @@ else:
             st.markdown("### 📦 Object Detection")
             img_obj, obj_results = run_object_detection(image_np)
 
+            structured_obj_results = {
+                "latitude": latitude if latitude is not None else 0.0,
+                "longitude": longitude if longitude is not None else 0.0,
+                "objects": obj_results
+            }
+
             if img_obj is not None:
                 st.image(img_obj, channels="BGR")
                 success, encoded_img = cv2.imencode('.jpg', img_obj)
                 img_obj_bytes = encoded_img.tobytes() if success else None
-                insert_object_result(image_id, None, len(obj_results), obj_results, output_image_bytes=img_obj_bytes)
+                insert_object_result(image_id, None, len(obj_results), obj_results, output_image_bytes=img_obj_bytes, latitude=latitude, longitude=longitude)
+                if obj_results:
+                    st.json(structured_obj_results)
             else:
                 st.info("No objects detected")
 

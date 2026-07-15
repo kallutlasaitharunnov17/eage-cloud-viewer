@@ -50,6 +50,8 @@ state = STATE_HUNTING
 
 total_img_len = 0
 expected_crc = 0
+latitude = 0.0
+longitude = 0.0
 
 expected_chunk_id = 1
 chunks_received = 0
@@ -92,12 +94,16 @@ def reset_to_hunting(reason=""):
     global image_buffer
     global total_img_len
     global expected_crc
+    global latitude
+    global longitude
 
     state = STATE_HUNTING
     expected_chunk_id = 1
     chunks_received = 0
     total_img_len = 0
     expected_crc = 0
+    latitude = 0.0
+    longitude = 0.0
     image_buffer = bytearray()
 
     log(f"[STATE] -> HUNTING  reason: {reason}")
@@ -110,6 +116,8 @@ def save_image(img_bytes):
 
     global img_saved
     global max_image_size
+    global latitude
+    global longitude
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
@@ -122,12 +130,12 @@ def save_image(img_bytes):
         conn = sqlite3.connect(db_path)
         cursor = conn.cursor()
         cursor.execute(
-            "INSERT INTO input_images (filename, path, data, status) VALUES (?, ?, ?, 'NEW')",
-            (filename, "", sqlite3.Binary(img_bytes))
+            "INSERT INTO input_images (filename, path, data, latitude, longitude, status) VALUES (?, ?, ?, ?, ?, 'NEW')",
+            (filename, "", sqlite3.Binary(img_bytes), latitude, longitude)
         )
         conn.commit()
         conn.close()
-        log(f"[DB SAVE] -> {filename} ({len(img_bytes)} bytes)")
+        log(f"[DB SAVE] -> {filename} ({len(img_bytes)} bytes) GPS=({latitude:.8f}, {longitude:.8f})")
     except Exception as e:
         log(f"[DB ERROR] Failed to save to DB: {e}")
 
@@ -204,6 +212,8 @@ def process_payload(payload):
     global chunks_received
     global img_aborted
     global image_start_time
+    global latitude
+    global longitude
 
     if len(payload) < 3:
         log("[IGNORE] payload too small")
@@ -224,8 +234,8 @@ def process_payload(payload):
 
         image_start_time = time.time()
 
-        if len(payload) < 11:
-            log("[BAD] first chunk too short")
+        if len(payload) < 27:
+            log("[BAD] first chunk too short (GPS data missing)")
             return
 
         if state == STATE_ASSEMBLING:
@@ -247,7 +257,10 @@ def process_payload(payload):
             payload[7:11]
         )[0]
 
-        image_data = payload[11:]
+        latitude = struct.unpack("<d", payload[11:19])[0]
+        longitude = struct.unpack("<d", payload[19:27])[0]
+
+        image_data = payload[27:]
 
         image_buffer = bytearray()
         image_buffer.extend(image_data)
@@ -264,6 +277,8 @@ def process_payload(payload):
             f"CRC=0x{expected_crc:08X} "
             f"ImgBytesHere={len(image_data)}"
         )
+        log(f"[GPS ] Latitude : {latitude:.8f}")
+        log(f"[GPS ] Longitude: {longitude:.8f}")
 
         pct = (
             len(image_buffer) * 100
