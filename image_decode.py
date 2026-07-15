@@ -22,23 +22,6 @@ START_MARKER = bytes.fromhex(
 
 END_MARKER = bytes.fromhex("22 0D 0A")
 
-QMSTAT_MARKER = bytes.fromhex(
-    "0D 0A "
-    "2B 51 4D 54 53 54 41 54 3A 20 30 2C 31 "
-    "0D 0A"
-)
-
-KEEPALIVE_CMD = bytes.fromhex(
-    "41 54 2B 51 4D 54 53 55 42 3D 30 2C 31 2C 22 "
-    "63 6F 6E 6E 65 63 74 69 6F 6E 2F 6B 65 65 70 "
-    "61 6C 69 76 65 22 2C 32 0D 0D 0A 4F 4B 0D 0A"
-)
-
-KEEPALIVE_RSP = bytes.fromhex(
-    "0D 0A 2B 51 4D 54 53 55 42 3A 20 30 2C 31 2C "
-    "30 2C 32 0D 0A"
-)
-
 # ============================================================
 # STATE
 # ============================================================
@@ -50,8 +33,6 @@ state = STATE_HUNTING
 
 total_img_len = 0
 expected_crc = 0
-latitude = 0.0
-longitude = 0.0
 
 expected_chunk_id = 1
 chunks_received = 0
@@ -64,6 +45,9 @@ max_image_size = 0
 
 image_buffer = bytearray()
 modem_buffer = bytearray()
+
+latitude = 0.0
+longitude = 0.0
 
 def log(msg):
     ts = datetime.now().strftime("%H:%M:%S.%f")[:-3]
@@ -94,6 +78,7 @@ def reset_to_hunting(reason=""):
     global image_buffer
     global total_img_len
     global expected_crc
+
     global latitude
     global longitude
 
@@ -119,23 +104,37 @@ def save_image(img_bytes):
     global latitude
     global longitude
 
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-
     img_saved += 1
 
-    filename = f"image_{timestamp}_{img_saved:04d}.jpg"
+    filename = f"image_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{img_saved:04d}.jpg"
 
-    db_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "face_dist_obj_demo_app", "vision2.db")
+    db_path = os.path.join(
+        os.path.dirname(os.path.abspath(__file__)),
+        "face_dist_obj_demo_app",
+        "vision2.db"
+    )
     try:
         conn = sqlite3.connect(db_path)
         cursor = conn.cursor()
         cursor.execute(
-            "INSERT INTO input_images (filename, path, data, latitude, longitude, status) VALUES (?, ?, ?, ?, ?, 'NEW')",
-            (filename, "", sqlite3.Binary(img_bytes), latitude, longitude)
+            "INSERT INTO input_images "
+            "(filename, path, data, latitude, longitude, status) "
+            "VALUES (?, ?, ?, ?, ?, 'NEW')",
+            (
+                filename,
+                "",
+                sqlite3.Binary(img_bytes),
+                latitude,
+                longitude
+            )
         )
         conn.commit()
         conn.close()
-        log(f"[DB SAVE] -> {filename} ({len(img_bytes)} bytes) GPS=({latitude:.8f}, {longitude:.8f})")
+        log(
+            f"[DB SAVE] -> {filename} "
+            f"({len(img_bytes)} bytes) "
+            f"GPS=({latitude:.8f}, {longitude:.8f})"
+        )
     except Exception as e:
         log(f"[DB ERROR] Failed to save to DB: {e}")
 
@@ -143,7 +142,10 @@ def save_image(img_bytes):
         max_image_size = len(img_bytes)
 
     log(
-        f"[STATS] Saved={img_saved} Aborted={img_aborted} MaxImage={max_image_size} bytes"
+        f"[STATS] "
+        f"Saved={img_saved} "
+        f"Aborted={img_aborted} "
+        f"MaxImage={max_image_size} bytes"
     )
 
 # ============================================================
@@ -234,10 +236,6 @@ def process_payload(payload):
 
         image_start_time = time.time()
 
-        if len(payload) < 27:
-            log("[BAD] first chunk too short (GPS data missing)")
-            return
-
         if state == STATE_ASSEMBLING:
 
             log(
@@ -246,6 +244,10 @@ def process_payload(payload):
             )
 
             img_aborted += 1
+
+        if len(payload) < 27:
+            log("[BAD] first chunk too short (GPS data missing)")
+            return
 
         total_img_len = struct.unpack(
             ">I",
@@ -392,7 +394,8 @@ def process_payload(payload):
             rx_time = time.time() - image_start_time
             log(
                 f"[TIME] Image received in "
-                f"{rx_time:.3f} seconds"
+                f"{rx_time:.3f} seconds "
+                f"using {chunks_received} chunks"
             )
             image_start_time = None
 
@@ -411,13 +414,43 @@ while True:
         continue
 
     rx_buffer.extend(data)
+    modem_buffer.extend(data)
 
+    # ========================================================
+    # PROCESS IMAGE DATA FIRST
+    # ========================================================
+
+    while True:
+
+        start = rx_buffer.find(START_MARKER)
+
+        if start < 0:
+
+            if len(rx_buffer) > 100000:
+                rx_buffer.clear()
+
+            break
+
+        end = rx_buffer.find(
+            END_MARKER,
+            start + len(START_MARKER)
+        )
+
+        if end < 0:
+            break
+
+        payload = rx_buffer[
+            start + len(START_MARKER):
+            end
+        ]
+
+        process_payload(payload)
+
+        del rx_buffer[:end + len(END_MARKER)]
 
     # ========================================================
     # PRINT MODEM AT RESPONSES
     # ========================================================
-    modem_buffer.extend(data)
-
     while b"\r\n" in modem_buffer:
 
         pos = modem_buffer.find(b"\r\n")
@@ -451,83 +484,6 @@ while True:
         if "+QMTRECV:" in text:
             continue
 
-        log(f"[MODEM] {text}")
-
-    # ========================================================
-    # REMOVE KEEPALIVE COMMAND
-    # ========================================================
-    while True:
-
-        pos = rx_buffer.find(KEEPALIVE_CMD)
-
-        if pos < 0:
-            break
-
-        log("[IGNORE] AT+QMTSUB keepalive")
-
-        del rx_buffer[
-            pos:
-            pos + len(KEEPALIVE_CMD)
-        ]
-
-    # ========================================================
-    # REMOVE KEEPALIVE RESPONSE
-    # ========================================================
-    while True:
-
-        pos = rx_buffer.find(KEEPALIVE_RSP)
-
-        if pos < 0:
-            break
-
-        log("[IGNORE] +QMTSUB keepalive response")
-
-        del rx_buffer[
-            pos:
-            pos + len(KEEPALIVE_RSP)
-        ]
-    # ========================================================
-    # REMOVE +QMSTAT: 0,1
-    # ========================================================
-
-    while True:
-
-        pos = rx_buffer.find(QMSTAT_MARKER)
-
-        if pos < 0:
-            break
-
-        log("[IGNORE] +QMSTAT: 0,1")
-
-        del rx_buffer[
-            pos:
-            pos + len(QMSTAT_MARKER)
-        ]
-
-    while True:
-
-        start = rx_buffer.find(START_MARKER)
-
-        if start < 0:
-
-            if len(rx_buffer) > 100000:
-                rx_buffer.clear()
-
-            break
-
-        end = rx_buffer.find(
-            END_MARKER,
-            start + len(START_MARKER)
-        )
-
-        if end < 0:
-            break
-
-        payload = rx_buffer[
-            start + len(START_MARKER):
-            end
-        ]
-
-        process_payload(payload)
-
-        del rx_buffer[:end + len(END_MARKER)]
+        # LIMIT PRINT FLOODING
+        if len(text) < 100:
+            log(f"[MODEM] {text}")
