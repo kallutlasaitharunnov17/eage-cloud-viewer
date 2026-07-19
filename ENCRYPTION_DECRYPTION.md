@@ -6,14 +6,18 @@
 - **It is based on branch:** `Defense-StaticIP-DMA-GPS`
 - **Scope:** encryption/decryption only (a new, self-contained Python package `image_crypto/`).
 
-> **No transmission or reception of images has been disturbed.**
+> **The working plaintext transmit/receive behaviour is preserved.**
 > On-board encryption is added **behind a compile flag `CRYPTO_ENABLED` that
 > defaults to `0` (OFF)**. With the flag off, the firmware builds and behaves
 > **exactly** as the working plaintext pipeline — the modem/AT/MQTT/DMA code is
 > untouched and every addition in `ImageTransferThroughSIM.c` is inside
-> `#if CRYPTO_ENABLED` guards. The existing PC decoder `Image_decoder_with_GPS.py`
-> is **byte-for-byte unchanged**. Only new files are added plus the guarded,
-> default-off hook in the transmitter.
+> `#if CRYPTO_ENABLED` guards.
+>
+> The PC decoder `Image_decoder_with_GPS.py` was changed **additively only**: a
+> configurable `DECRYPT_MODE` (`plain` / `auto` / `decrypt`, default `auto`) selects
+> behaviour. In `plain` mode, or for any non-encrypted image, the original v1
+> decoding path runs unchanged; encrypted (v2) images are decrypted transparently.
+> No modem/serial/framing logic was altered.
 
 ---
 
@@ -313,9 +317,32 @@ the same interface if required — no protocol change.)
   (which has 19 passing tests). So a board that passes the self-test produces
   envelopes the PC `image_crypto` decryptor can verify and decrypt.
 
-### Still to do (next step)
-- **Integrating decryption into the live `Image_decoder_with_GPS.py`.** It was left
-  untouched on purpose (per the requirement not to disturb reception). When desired,
-  a single additive hook after reassembly can call `image_crypto.codec.decrypt_payload`
-  for v2 payloads while leaving the v1 path exactly as-is. Until then, use the
-  reference `python -m image_crypto.image_decryptor` on a captured envelope.
+## 10. Receiver decoding — `Image_decoder_with_GPS.py`
+
+The live PC decoder now supports both plaintext and encrypted images. The change
+is **additive**: the plaintext (v1) code path is unchanged and is used whenever an
+image is not encrypted.
+
+### Configure the receiver
+Set `DECRYPT_MODE` near the top of `Image_decoder_with_GPS.py`:
+
+- `"plain"`   — always treat images as plaintext (original behaviour, no decryption).
+- `"auto"`    — **(default)** auto-detect per image: plaintext decodes as before;
+  encrypted (v2) images are decrypted transparently.
+- `"decrypt"` — require encryption; reject any plaintext image (strict/defense).
+
+Detection is by the v2 magic sentinel `0xE2 0x5C`, so a normal plaintext image
+(whose first-chunk bytes are an image length) is never misread as encrypted.
+
+### Keys on the receiver
+Decryption uses `image_crypto/keys.json` (via `image_crypto/config.json`
+`keys_file`/`key_id`). The `key_id` for a given image is read from the envelope,
+and the matching key must exist in `keys.json`. On authentication failure the
+image is **rejected** (nothing saved) — required behaviour for defense.
+
+### Verified
+An automated test drove the real `process_payload()` with a firmware-format v2
+envelope and confirmed: encrypted image decrypts (GPS + JPEG byte-exact) and is
+saved, a tampered envelope is rejected, and a plaintext image still uses the
+original v1 path. The firmware envelope bytes are identical to the PC
+`image_crypto.encrypt_payload` output, so board and PC are interoperable.
