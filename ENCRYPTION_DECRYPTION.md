@@ -1,5 +1,29 @@
 # Pluggable Image Encryption / Decryption Layer
 
+## Quickstart (TL;DR)
+
+**Default behaviour is unchanged** — encryption is OFF by default and the current
+plaintext transmit/receive keeps working as-is.
+
+**PC decoder (Sai):**
+1. `pip install -r image_crypto/requirements.txt`
+2. `python -m image_crypto.test_crypto_roundtrip`  → expect "19 passed, 0 failed"
+3. Leave `DECRYPT_MODE = "auto"` in `Image_decoder_with_GPS.py` (plaintext still works).
+4. To decrypt: copy `image_crypto/keys.example.json` → `image_crypto/keys.json`,
+   put the shared key under id `"1"` (make one with `python -m image_crypto.gen_key`),
+   then run the decoder as usual.
+
+**Firmware (Ajay):**
+1. Default build = plaintext, unchanged. Do nothing to keep today's behaviour.
+2. To enable encryption: `crypto_config.h` → `#define CRYPTO_ENABLED 1`.
+3. Set `CRYPTO_KEY_BYTES` in `image_crypto.c` to match the PC `keys.json` (same `key_id`).
+4. Enable the RNG peripheral in CubeMX (`MX_RNG_Init`), rebuild, flash.
+
+**Switches:** enable/disable = `DECRYPT_MODE` (PC) / `CRYPTO_ENABLED` (firmware);
+change algorithm = `image_crypto/config.json` (PC) / `CRYPTO_ALGO_ID` (firmware).
+
+---
+
 ## Branch information
 
 - **This work is on branch:** `feature/image-encryption-pluggable`
@@ -238,7 +262,9 @@ Offset  Size            Field
 
 ---
 
-## 8. Files added (all new; nothing modified)
+## 8. Files added — `image_crypto/` package (all new)
+
+(The firmware files and the modified files are listed separately in sections 9 and 10.)
 
 ```
 image_crypto/
