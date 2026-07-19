@@ -7,11 +7,13 @@
 - **Scope:** encryption/decryption only (a new, self-contained Python package `image_crypto/`).
 
 > **No transmission or reception of images has been disturbed.**
-> The firmware transmit/receive path (`ImageTransferThroughSIM.c`, `ImageReceive.c`,
-> `SMSThrougheSIM.c`, `app_netxduo.c`, modem AT/MQTT/DMA/chunking) and the existing
-> PC decoder `Image_decoder_with_GPS.py` are **byte-for-byte unchanged**. This was
-> verified with `git diff Defense-StaticIP-DMA-GPS` showing **no changes to any
-> existing tracked file** — the only addition is the new `image_crypto/` folder.
+> On-board encryption is added **behind a compile flag `CRYPTO_ENABLED` that
+> defaults to `0` (OFF)**. With the flag off, the firmware builds and behaves
+> **exactly** as the working plaintext pipeline — the modem/AT/MQTT/DMA code is
+> untouched and every addition in `ImageTransferThroughSIM.c` is inside
+> `#if CRYPTO_ENABLED` guards. The existing PC decoder `Image_decoder_with_GPS.py`
+> is **byte-for-byte unchanged**. Only new files are added plus the guarded,
+> default-off hook in the transmitter.
 
 ---
 
@@ -71,6 +73,12 @@
 
 13. **Protected secrets**: `image_crypto/.gitignore` prevents committing `keys.json`,
     `*.key`, and `*.enc` artifacts.
+
+14. **Implemented ON-BOARD (firmware) encryption (Option A — compile flag, default
+    OFF)**: a self-contained RFC 8439 ChaCha20-Poly1305 in C plus a v2 envelope
+    builder, wired into the transmitter behind `#if CRYPTO_ENABLED`. Default build
+    is unchanged (plaintext). Compiles clean for Cortex-M7 and carries an on-board
+    RFC known-answer self-test. See section 9.
 
 ---
 
@@ -255,12 +263,59 @@ ENCRYPTION_DECRYPTION.md      this document
 
 ---
 
-## 9. What is intentionally NOT included (next steps)
+## 9. On-board (firmware) encryption — STM32F767
 
-- **Firmware-side encryptor** (STM32F767, e.g. via mbedTLS ChaCha20-Poly1305) that
-  produces the identical v2 envelope before chunking. The Python reference encryptor
-  here is the golden vector for that work.
-- **Integrating decryption into the live `Image_decoder_with_GPS.py`**. It was left
+On-board encryption is implemented as **Option A: a compile flag, default OFF**.
+When enabled, the transmitter encrypts `lat + lon + JPEG` into the same v2 envelope
+described above and streams it over the existing modem/AT/MQTT path. When disabled
+(default) the firmware is identical to today.
+
+### Firmware files added
+```
+EthernetCommOnPLBoard/Core/Inc/crypto_config.h        compile-time switches (default OFF)
+EthernetCommOnPLBoard/Core/Inc/chacha20poly1305.h     self-contained AEAD (no HAL deps)
+EthernetCommOnPLBoard/Core/Src/chacha20poly1305.c     RFC 8439 ChaCha20-Poly1305 + RFC KAT self-test
+EthernetCommOnPLBoard/Core/Inc/image_crypto.h         v2 envelope builder API
+EthernetCommOnPLBoard/Core/Src/image_crypto.c         builds envelope, in-place image encryption, nonce, key
+```
+One existing file is touched, **only inside `#if CRYPTO_ENABLED` guards**:
+`EthernetCommOnPLBoard/Core/Src/ImageTransferThroughSIM.c` (adds a guarded
+`publish_image_data_encrypted()` and a guarded early dispatch in
+`publish_image_data()`; the plaintext code path is unchanged).
+
+### Enable / disable on the board
+Edit `EthernetCommOnPLBoard/Core/Inc/crypto_config.h`:
+- **Disable (default):** `#define CRYPTO_ENABLED 0`  → identical to today.
+- **Enable:** `#define CRYPTO_ENABLED 1` and rebuild/flash.
+
+### Change the algorithm on the board
+`#define CRYPTO_ALGO_ID CRYPTO_ALGO_CHACHA20_POLY1305` (default). The `algo_id` is
+written into the envelope so the PC decryptor auto-selects the matching cipher.
+(AES-256-GCM already exists on the PC side; add a matching firmware provider behind
+the same interface if required — no protocol change.)
+
+### Key and nonce (required for real security)
+- **Key:** set the 32-byte `CRYPTO_KEY_BYTES` in `image_crypto.c` to match the PC
+  `keys.json` entry for the same `CRYPTO_KEY_ID`. For production/defense, load it
+  from secure storage (STM32 OTP / secure element), not a flash constant.
+- **Nonce:** `CRYPTO_USE_HAL_RNG 1` (default) uses the STM32 hardware TRNG — you
+  must enable the RNG peripheral (CubeMX `MX_RNG_Init`, provide `hrng`). A unique
+  nonce per image is mandatory; never reuse a (key, nonce) pair.
+
+### Correctness / verification
+- The C compiles cleanly for Cortex-M7 (`-Wall -Wextra`, STM32CubeIDE toolchain).
+- `chacha20poly1305.c` embeds the **official RFC 8439 §2.8.2 known-answer test**;
+  `chacha20poly1305_selftest()` checks encrypt, streaming split, decrypt round-trip
+  and tamper-detection. With `CRYPTO_RUN_SELFTEST 1` (default) the board **refuses
+  to encrypt** if the self-test fails.
+- The embedded KAT vector was cross-checked against the audited Python
+  `cryptography` library, and the envelope byte layout matches `image_crypto/`
+  (which has 19 passing tests). So a board that passes the self-test produces
+  envelopes the PC `image_crypto` decryptor can verify and decrypt.
+
+### Still to do (next step)
+- **Integrating decryption into the live `Image_decoder_with_GPS.py`.** It was left
   untouched on purpose (per the requirement not to disturb reception). When desired,
   a single additive hook after reassembly can call `image_crypto.codec.decrypt_payload`
-  for v2 payloads while leaving the v1 path exactly as-is.
+  for v2 payloads while leaving the v1 path exactly as-is. Until then, use the
+  reference `python -m image_crypto.image_decryptor` on a captured envelope.
