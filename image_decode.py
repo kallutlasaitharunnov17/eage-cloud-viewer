@@ -3,15 +3,22 @@ import struct
 import zlib
 import os
 import time
-import sqlite3
 from datetime import datetime
-
+    
 # ============================================================
 # CONFIG
 # ============================================================
 
 PORT = "COM11"
 BAUDRATE = 115200
+
+SAVE_DIR = "received_images"
+
+os.makedirs(SAVE_DIR, exist_ok=True)
+
+FAILED_DIR = "failed_images"
+
+os.makedirs(FAILED_DIR, exist_ok=True)
 
 # MQTT framing
 START_MARKER = bytes.fromhex(
@@ -46,6 +53,11 @@ max_image_size = 0
 image_buffer = bytearray()
 modem_buffer = bytearray()
 
+debug_file = None
+debug_filename = None
+
+received_chunks = []
+
 latitude = 0.0
 longitude = 0.0
 
@@ -79,16 +91,27 @@ def reset_to_hunting(reason=""):
     global total_img_len
     global expected_crc
 
-    global latitude
-    global longitude
+    global debug_file
+    global debug_filename
+
+    if debug_file:
+
+        debug_file.close()
+        debug_file = None
+
+        if reason != "image complete":
+            log(
+                f"[DEBUG] Incomplete image data saved:\n"
+                f"        {debug_filename}"
+            )
+
+    debug_filename = None
 
     state = STATE_HUNTING
     expected_chunk_id = 1
     chunks_received = 0
     total_img_len = 0
     expected_crc = 0
-    latitude = 0.0
-    longitude = 0.0
     image_buffer = bytearray()
 
     log(f"[STATE] -> HUNTING  reason: {reason}")
@@ -101,51 +124,32 @@ def save_image(img_bytes):
 
     global img_saved
     global max_image_size
-    global latitude
-    global longitude
+
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
     img_saved += 1
 
-    filename = f"image_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{img_saved:04d}.jpg"
-
-    db_path = os.path.join(
-        os.path.dirname(os.path.abspath(__file__)),
-        "face_dist_obj_demo_app",
-        "vision2.db"
+    filename = os.path.join(
+        SAVE_DIR,
+        f"image_{timestamp}_{img_saved:04d}.jpg"
     )
-    try:
-        conn = sqlite3.connect(db_path)
-        cursor = conn.cursor()
-        cursor.execute(
-            "INSERT INTO input_images "
-            "(filename, path, data, latitude, longitude, status) "
-            "VALUES (?, ?, ?, ?, ?, 'NEW')",
-            (
-                filename,
-                "",
-                sqlite3.Binary(img_bytes),
-                latitude,
-                longitude
-            )
-        )
-        conn.commit()
-        conn.close()
-        log(
-            f"[DB SAVE] -> {filename} "
-            f"({len(img_bytes)} bytes) "
-            f"GPS=({latitude:.8f}, {longitude:.8f})"
-        )
-    except Exception as e:
-        log(f"[DB ERROR] Failed to save to DB: {e}")
+
+    with open(filename, "wb") as f:
+        f.write(img_bytes)
+
+    log(
+        f"[SAVE] -> {filename} "
+        f"({len(img_bytes)} bytes)"
+    )
 
     if len(img_bytes) > max_image_size:
         max_image_size = len(img_bytes)
 
     log(
-        f"[STATS] "
-        f"Saved={img_saved} "
-        f"Aborted={img_aborted} "
-        f"MaxImage={max_image_size} bytes"
+    f"[STATS] "
+    f"Saved={img_saved} "
+    f"Aborted={img_aborted} "
+    f"MaxImage={max_image_size} bytes"
     )
 
 # ============================================================
@@ -200,6 +204,18 @@ def decode_and_save_jpeg(image_bytes, expected_crc):
         )
 
     save_image(jpeg_data)
+    global debug_file
+    global debug_filename
+
+    if debug_file:
+        debug_file.close()
+        debug_file = None
+
+    if debug_filename and os.path.exists(debug_filename):
+        os.remove(debug_filename)
+        log("[DEBUG] Temporary image data deleted")
+
+    debug_filename = None
 
 # ============================================================
 # PROCESS MQTT PAYLOAD
@@ -214,6 +230,9 @@ def process_payload(payload):
     global chunks_received
     global img_aborted
     global image_start_time
+    global received_chunks
+    global debug_file
+    global debug_filename
     global latitude
     global longitude
 
@@ -229,12 +248,65 @@ def process_payload(payload):
     )[0]
 
     # ========================================================
+    # DEBUG RECORDING (Record EVERYTHING received)
+    # ========================================================
+
+    received_chunks.append(chunk_id)
+
+    if debug_file:
+
+        debug_file.write(
+            b"\n=====================================\n"
+        )
+
+        debug_file.write(
+            f"Chunk ID     : {chunk_id}\n".encode()
+        )
+
+        debug_file.write(
+            f"Chunk Length : {chunk_len}\n".encode()
+        )
+
+        debug_file.write(
+            f"Payload Size : {len(payload)}\n".encode()
+        )
+
+        debug_file.write(
+            b"-------------------------------------\n"
+        )
+
+        # Store COMPLETE payload
+        debug_file.write(payload)
+
+        debug_file.write(
+            b"\n=====================================\n"
+        )
+
+        debug_file.flush()
+
+    # ========================================================
     # FIRST CHUNK
     # ========================================================
 
     if chunk_id == 1:
 
         image_start_time = time.time()
+
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+
+        debug_filename = os.path.join(
+            FAILED_DIR,
+            f"image_{timestamp}.txt"
+        )
+
+        debug_file = open(debug_filename, "wb")
+
+        received_chunks = []
+
+
+        if len(payload) < 27:
+            log("[BAD] first chunk too short")
+            return
 
         if state == STATE_ASSEMBLING:
 
@@ -244,10 +316,6 @@ def process_payload(payload):
             )
 
             img_aborted += 1
-
-        if len(payload) < 27:
-            log("[BAD] first chunk too short (GPS data missing)")
-            return
 
         total_img_len = struct.unpack(
             ">I",
@@ -448,6 +516,7 @@ while True:
 
         del rx_buffer[:end + len(END_MARKER)]
 
+
     # ========================================================
     # PRINT MODEM AT RESPONSES
     # ========================================================
@@ -487,3 +556,4 @@ while True:
         # LIMIT PRINT FLOODING
         if len(text) < 100:
             log(f"[MODEM] {text}")
+
