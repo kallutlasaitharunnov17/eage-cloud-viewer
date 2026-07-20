@@ -19,7 +19,7 @@
  *    1 = ON  (transmit encrypted v2 envelope)
  * ==================================================================== */
 #ifndef CRYPTO_ENABLED
-#define CRYPTO_ENABLED  0
+#define CRYPTO_ENABLED  1      //1 for enabling encryption and 0 for disabling it
 #endif
 
 /* ====================================================================

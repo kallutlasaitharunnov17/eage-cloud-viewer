@@ -11,6 +11,9 @@
 #include "image_crypto.h"
 #include "chacha20poly1305.h"
 #include <string.h>
+#include "stm32f7xx_hal.h"
+#include "stm32f7xx_hal_rng.h"
+
 
 #if CRYPTO_USE_HAL_RNG
 #include "main.h"                 /* for RNG_HandleTypeDef / HAL_RNG_* */
