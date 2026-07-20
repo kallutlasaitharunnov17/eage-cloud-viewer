@@ -15,6 +15,11 @@
 #include "SMSThroughSIM.h"
 #include "ImageTransfer.h"
 #include "tx_port.h"
+#include "gps.h"
+#include "crypto_config.h"
+#if CRYPTO_ENABLED
+#include "image_crypto.h"
+#endif
 
 unsigned char temp_buffer[CHUNK_SIZE+100] = {0};
 
@@ -45,6 +50,7 @@ extern char baseClientId[20];
 extern uint32_t clientIdCount;
 extern uint32_t gcrc;
 extern QIACT_Info_t info;
+extern GPS_t gps;
 
 /* Private function prototypes -----------------------------------------------*/
 void transfer_image(const char *mqtt_broker_hostname, const char *apn);
@@ -399,12 +405,114 @@ void transfer_image(const char *mqtt_broker_hostname, const char *apn)
 	return;
 }
 
+#if CRYPTO_ENABLED
+/*
+ * Encrypted transmit path (only compiled when CRYPTO_ENABLED == 1).
+ * Encrypts (lat + lon + image) into a v2 envelope and streams it over the SAME
+ * modem/AT/MQTT mechanism. Chunk framing here is [chunk_id][len_hi][len_lo][data];
+ * the receiver concatenates the data slices to rebuild the envelope, then decrypts.
+ * The plaintext path below is left completely unchanged.
+ */
+static void publish_image_data_encrypted(void)
+{
+	uint8_t cmd[128];
+	uint8_t topic[64];
+	uint8_t prefix[IMAGE_CRYPTO_PREFIX_LEN];
+	uint32_t prefix_len = 0;
+	uint32_t env_total;
+	uint32_t sent = 0;
+	uint32_t chunk_num_local = 0;
+
+	/* Encrypt image in place and build the 59-byte prefix (header+nonce+tag+gps_ct). */
+	if (!image_crypto_build_envelope(image_buffer, total_image_size,
+									 gps.latitude, gps.longitude,
+									 prefix, &prefix_len))
+	{
+		printf("Image encryption failed (self-test or RNG)\r\n");
+		errorStepNumber = 13;
+		state = TOPIC_PUBLISH_FAILED;
+		return;
+	}
+
+	env_total = prefix_len + total_image_size;   /* full v2 envelope size */
+	gcrc = crc32_bit_by_bit(image_buffer, total_image_size); /* optional transport hint */
+	snprintf((char *)topic, sizeof(topic), "image/data");
+
+	while (sent < env_total)
+	{
+		uint32_t payload = env_total - sent;
+		uint32_t copied = 0;
+		uint32_t pos;
+
+		if (payload > (uint32_t)(CHUNK_SIZE - 3)) payload = (uint32_t)(CHUNK_SIZE - 3);
+
+		memset(cmd, 0, sizeof(cmd));
+		snprintf((char *)cmd, sizeof(cmd), "AT+QMTPUBEX=0,%u,0,0,\"%s\",%u\r\n",
+				 0, topic, (unsigned int)(payload + 3));
+		memset(response, 0x00, sizeof(response));
+		send_at_command((char *)cmd);
+
+		if (!receive_response_wait_for(">", (char *)response, RX_BUFFER_SIZE, 3000))
+		{
+			printf("Failed to publish (encrypted) image/data\r\n");
+			errorStepNumber = 13;
+			state = TOPIC_PUBLISH_FAILED;
+			return;
+		}
+		state = TOPIC_PUBLISH_SUCCESS;
+
+		/* framing header */
+		temp_buffer[0] = (uint8_t)((chunk_num_local + 1) & 0xFF);
+		temp_buffer[1] = (uint8_t)((payload >> 8) & 0xFF);
+		temp_buffer[2] = (uint8_t)(payload & 0xFF);
+
+		/* copy 'payload' bytes from the logical stream [prefix || image_ciphertext] */
+		pos = sent;
+		while (copied < payload)
+		{
+			if (pos < prefix_len)
+			{
+				uint32_t n = prefix_len - pos;
+				if (n > payload - copied) n = payload - copied;
+				memcpy(&temp_buffer[3 + copied], &prefix[pos], n);
+				copied += n; pos += n;
+			}
+			else
+			{
+				uint32_t img_off = pos - prefix_len;
+				uint32_t n = total_image_size - img_off;
+				if (n > payload - copied) n = payload - copied;
+				memcpy(&temp_buffer[3 + copied], &image_buffer[img_off], n);
+				copied += n; pos += n;
+			}
+		}
+
+		publish_data((char *)temp_buffer, payload + 3);
+
+		sent += payload;
+		chunk_num_local++;
+		HAL_Delay(GAP_BETWEEN_CHUNKS_PUBLISHER);
+	}
+}
+#endif /* CRYPTO_ENABLED */
+
 void publish_image_data()
 {
+
 	uint32_t offset = 0;
 	uint8_t cmd[128] = {0};
 	uint8_t topic[64] = {0};
 
+<<<<<<< HEAD:board/EthernetCommOnPLBoard/Core/Src/ImageTransferThroughSIM.c
+=======
+#if CRYPTO_ENABLED
+	/* On-board encryption enabled: send encrypted v2 envelope, then return.
+	 * The plaintext code below is untouched and used only when CRYPTO_ENABLED==0. */
+	publish_image_data_encrypted();
+	return;
+#endif
+
+>>>>>>> 6bf130e263dbd8dcc4152936bf63ce83f7a50586:EthernetCommOnPLBoard/Core/Src/ImageTransferThroughSIM.c
 	remaining_image_size = total_image_size;
 	offset = 0;
 	chunk_num = 0;
@@ -418,7 +526,7 @@ void publish_image_data()
 		{
 			if(chunk_num == 0)
 			{
-				chunk_size = CHUNK_SIZE-11;
+				chunk_size = CHUNK_SIZE-27;
 			}
 			else
 			{
@@ -445,7 +553,7 @@ void publish_image_data()
 		if(chunk_num == 0)
 		{
 			snprintf(cmd, sizeof(cmd), "AT+QMTPUBEX=0,%u,0,0,\"%s\",%u\r\n",
-				0, topic, (unsigned int)chunk_size+11);
+				0, topic, (unsigned int)chunk_size+27);
 		}
 		else
 		{
@@ -475,8 +583,8 @@ void publish_image_data()
 			temp_buffer[0] = (chunk_num + 1) & 0x000000FF;
 
 			//Copy the chunk size into temporary buffer
-			temp_buffer[1] = ((chunk_size + 10) >> 8) & 0x000000FF;
-			temp_buffer[2] = (chunk_size + 10) & 0x000000FF;
+			temp_buffer[1] = ((chunk_size + 24) >> 8) & 0x000000FF;
+			temp_buffer[2] = (chunk_size + 24) & 0x000000FF;
 
 			//Copy the total image length into temporary buffer
 			temp_buffer[3] = (total_image_size >> 24) & 0x000000FF;
@@ -490,8 +598,11 @@ void publish_image_data()
 			temp_buffer[9] = (gcrc >> 8) & 0x000000FF;
 			temp_buffer[10] = (gcrc) & 0x000000FF;
 
+			memcpy(&temp_buffer[11], &gps.latitude, sizeof(double));
+			memcpy(&temp_buffer[19], &gps.longitude, sizeof(double));
+
 			//Copy the image chunk to the temporary buffer
-			memcpy(temp_buffer+11, image_buffer+offset, chunk_size);
+			memcpy(temp_buffer + 27, image_buffer + offset, chunk_size);
 		}
 		else
 		{
@@ -511,8 +622,13 @@ void publish_image_data()
 		if(chunk_num == 0)
 		{
 			//Send the image chunk along with the chunk size of two bytes
+<<<<<<< HEAD:board/EthernetCommOnPLBoard/Core/Src/ImageTransferThroughSIM.c
 			publish_data(temp_buffer, chunk_size+11);
 			send_image_data_to_pc(temp_buffer, chunk_size+11);
+=======
+			publish_data(temp_buffer, chunk_size+27);
+			send_image_data_to_pc(temp_buffer, chunk_size+27);
+>>>>>>> 6bf130e263dbd8dcc4152936bf63ce83f7a50586:EthernetCommOnPLBoard/Core/Src/ImageTransferThroughSIM.c
 		}
 		else
 		{

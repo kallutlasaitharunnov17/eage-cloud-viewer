@@ -99,7 +99,7 @@ typedef enum DeviceMode {
 
 #endif
 
-#define GAP_BETWEEN_CHUNKS_PUBLISHER 8000 // in milliseconds
+#define GAP_BETWEEN_CHUNKS_PUBLISHER 5000 // in milliseconds
 
 #define CHUNK_SIZE 1024 * 10
 

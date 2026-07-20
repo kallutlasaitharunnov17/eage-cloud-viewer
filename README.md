@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # eAge Surveillance Defence System
 
 An end-to-end IoT and AI-driven surveillance system. The application receives image streams via a cellular modem connected to an STM32 board, routes the data to a host PC over UART, parses frames in-memory, logs them into an SQLite database, and runs three real-time Computer Vision pipelines (Face Recognition, Pose Distance Estimation, and Object Detection) without writing any temporary files to disk.
@@ -7,25 +8,15 @@ An end-to-end IoT and AI-driven surveillance system. The application receives im
 ##  System Architecture Flow
 
 ```
-[Cellular Network / MQTT Broker]
-             │
-             ▼ (eSIM / SIM)
-┌───────────────────────────────────────┐
-│ PART 1: HARDWARE SYSTEM               │
-│ STM32F767VITX Board + EC200U Modem    │
-└───────────────────────────────────────┘
-             │
-             ▼ (UART1 to USB COM Port)
-┌───────────────────────────────────────┐
-│ PART 2: AI APPLICATION                │
-│ Python Serial Decoder (image_decode)  │
-│                  │                    │
-│                  ▼                    │
-│        [(vision2.db BLOBs)]           │
-│                  │                    │
-│                  ▼                    │
-│ Streamlit UI Dashboard + CV Pipelines │
-└───────────────────────────────────────┘
+flowchart TD
+    A[Board encrypted v2] --> B[Image_decoder_with_GPS.py]
+    B --> C[received_images/image.jpg]
+    B --> D[received_images/image.json GPS]
+    E[Streamlit app.py] -->|watch folder| C
+    E -->|read GPS| D
+    E --> F[CV Pipelines]
+    F --> G[results/ + optional DB for outputs]
+
 ```
 
 ---
@@ -88,9 +79,3 @@ streamlit run app.py
 ```
 Open [http://localhost:8501](http://localhost:8501) in your browser to view the processed stream.
 
-#### 5. Verify & Run Test Script
-You can simulate the hardware transmission and test the pipeline end-to-end without physical hardware by running the verification script:
-```bash
-python C:\Users\sanga\.gemini\antigravity-ide\brain\772be22a-c925-4830-9281-f7d8b50f8d0e\scratch\test_pipeline.py
-```
-This reads a sample image, inserts it as a `BLOB` into SQLite, triggers the AI pipelines, updates status, and prints the result sizes to confirm zero disk output.

@@ -1,0 +1,9 @@
+{
+  "crypto": {
+    "enabled": false,
+    "algorithm": "chacha20-poly1305",
+    "key_id": 1,
+    "keys_file": "keys.json",
+    "on_plaintext_when_enabled": "reject"
+  }
+}

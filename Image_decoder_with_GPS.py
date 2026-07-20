@@ -2,9 +2,10 @@ import serial
 import struct
 import zlib
 import os
+import json
 import time
 from datetime import datetime
-    
+
 # ============================================================
 # CONFIG
 # ============================================================
@@ -28,6 +29,50 @@ START_MARKER = bytes.fromhex(
 )
 
 END_MARKER = bytes.fromhex("22 0D 0A")
+
+# ============================================================
+# ENCRYPTION / DECRYPTION (optional, additive — does not change plaintext path)
+# ============================================================
+# How to handle received images:
+#   "plain"   -> always treat as plaintext (ORIGINAL behavior, no decryption)
+#   "auto"    -> auto-detect per image: plaintext decodes as before; encrypted
+#                (v2) images are decrypted transparently. (default)
+#   "decrypt" -> require encryption; reject any plaintext image
+DECRYPT_MODE = "auto"
+
+import sys
+_THIS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _THIS_DIR not in sys.path:
+    sys.path.insert(0, _THIS_DIR)
+
+_CRYPTO_CONFIG_PATH = os.path.join(_THIS_DIR, "image_crypto", "config.json")
+
+try:
+    from image_crypto.envelope import V2_MAGIC
+    from image_crypto.config import load_config as _load_crypto_config
+    from image_crypto.keystore import KeyStore as _KeyStore
+    from image_crypto.codec import decrypt_payload as _decrypt_payload
+    _CRYPTO_IMPORT_OK = True
+    _CRYPTO_IMPORT_ERR = ""
+except Exception as _e:  # keep the decoder usable even if crypto libs are absent
+    V2_MAGIC = b"\xE2\x5C"
+    _CRYPTO_IMPORT_OK = False
+    _CRYPTO_IMPORT_ERR = str(_e)
+
+_KEYSTORE = None
+
+
+def _decrypt_enabled():
+    return DECRYPT_MODE in ("auto", "decrypt") and _CRYPTO_IMPORT_OK
+
+
+def _get_keystore():
+    global _KEYSTORE
+    if _KEYSTORE is None:
+        cfg = _load_crypto_config(_CRYPTO_CONFIG_PATH)
+        _KEYSTORE = _KeyStore.from_file(cfg.keys_file)
+    return _KEYSTORE
+
 
 # ============================================================
 # STATE
@@ -60,6 +105,13 @@ received_chunks = []
 
 latitude = 0.0
 longitude = 0.0
+
+# v2 (encrypted) assembly state — independent of the v1 plaintext state above
+assembly_mode = "v1"      # "v1" = plaintext, "v2" = encrypted envelope
+v2_active = False
+v2_buf = bytearray()
+v2_expected_id = 1
+v2_total = 0
 
 def log(msg):
     ts = datetime.now().strftime("%H:%M:%S.%f")[:-3]
@@ -120,7 +172,7 @@ def reset_to_hunting(reason=""):
 # SAVE IMAGE
 # ============================================================
 
-def save_image(img_bytes):
+def save_image(img_bytes, latitude=None, longitude=None):
 
     global img_saved
     global max_image_size
@@ -141,6 +193,19 @@ def save_image(img_bytes):
         f"[SAVE] -> {filename} "
         f"({len(img_bytes)} bytes)"
     )
+
+    if latitude is not None and longitude is not None:
+        sidecar = os.path.splitext(filename)[0] + ".json"
+        try:
+            with open(sidecar, "w", encoding="utf-8") as fh:
+                json.dump(
+                    {"latitude": latitude, "longitude": longitude},
+                    fh,
+                    indent=2,
+                )
+            log(f"[GPS ] Sidecar written: {sidecar}")
+        except OSError as e:
+            log(f"[WARN] Failed to write GPS sidecar: {e}")
 
     if len(img_bytes) > max_image_size:
         max_image_size = len(img_bytes)
@@ -203,7 +268,7 @@ def decode_and_save_jpeg(image_bytes, expected_crc):
             f"expected=0x{expected_crc:08X}"
         )
 
-    save_image(jpeg_data)
+    save_image(jpeg_data, latitude=latitude, longitude=longitude)
     global debug_file
     global debug_filename
 
@@ -216,6 +281,83 @@ def decode_and_save_jpeg(image_bytes, expected_crc):
         log("[DEBUG] Temporary image data deleted")
 
     debug_filename = None
+
+# ============================================================
+# V2 (ENCRYPTED) ASSEMBLY — used only for encrypted images
+# ============================================================
+def _v2_reset(reason=""):
+    global v2_active, v2_buf, v2_expected_id, v2_total, assembly_mode
+    v2_active = False
+    v2_buf = bytearray()
+    v2_expected_id = 1
+    v2_total = 0
+    assembly_mode = "v1"
+    if reason:
+        log(f"[V2] reset -> {reason}")
+
+
+def _v2_try_total():
+    """Compute total envelope size once the 15-byte fixed header is available."""
+    global v2_total
+    if v2_total:
+        return
+    if len(v2_buf) >= 15:
+        ciphertext_len = struct.unpack(">I", v2_buf[9:13])[0]
+        nonce_len = v2_buf[13]
+        tag_len = v2_buf[14]
+        v2_total = 15 + nonce_len + tag_len + ciphertext_len
+
+
+def _v2_finalize():
+    global img_aborted
+    envelope = bytes(v2_buf[:v2_total])
+    try:
+        result = _decrypt_payload(envelope, _get_keystore())
+    except Exception as e:
+        log(f"[REJECT] decryption/authentication failed: {e}")
+        img_aborted += 1
+        return
+    jpeg = result["jpeg"]
+    log(f"[V2] decrypted OK  algo_id={result['algo_id']} "
+        f"key_id={result['key_id']} counter={result['counter']}")
+    log(f"[GPS ] Latitude : {result['latitude']:.8f}")
+    log(f"[GPS ] Longitude: {result['longitude']:.8f}")
+    if not (len(jpeg) >= 4 and jpeg[:2] == b"\xFF\xD8" and jpeg[-2:] == b"\xFF\xD9"):
+        log("[WARN] decrypted payload missing JPEG SOI/EOI markers")
+    save_image(jpeg, latitude=result["latitude"], longitude=result["longitude"])
+
+
+def _process_v2(payload):
+    global v2_active, v2_buf, v2_expected_id, v2_total, img_aborted
+    chunk_id = payload[0]
+    data = payload[3:]
+
+    if chunk_id == 1:
+        v2_buf = bytearray(data)
+        v2_expected_id = 2
+        v2_active = True
+        v2_total = 0
+        _v2_try_total()
+        log(f"[V2] encrypted image start (GPS is encrypted). "
+            f"have={len(v2_buf)} total={v2_total or '?'}")
+    else:
+        if not v2_active:
+            log(f"[V2] discard chunk {chunk_id} (no active image)")
+            return
+        if chunk_id != v2_expected_id:
+            log(f"[WARN] v2 out-of-order chunk expected={v2_expected_id} got={chunk_id}")
+            img_aborted += 1
+            _v2_reset("out-of-order chunk")
+            return
+        v2_buf.extend(data)
+        v2_expected_id += 1
+        if not v2_total:
+            _v2_try_total()
+
+    if v2_total and len(v2_buf) >= v2_total:
+        _v2_finalize()
+        _v2_reset("v2 image complete")
+
 
 # ============================================================
 # PROCESS MQTT PAYLOAD
@@ -235,6 +377,7 @@ def process_payload(payload):
     global debug_filename
     global latitude
     global longitude
+    global assembly_mode
 
     if len(payload) < 3:
         log("[IGNORE] payload too small")
@@ -246,6 +389,24 @@ def process_payload(payload):
         ">H",
         payload[1:3]
     )[0]
+
+    # ========================================================
+    # v1 / v2 ROUTING (encryption support; plaintext path unchanged)
+    # ========================================================
+    if chunk_id == 1:
+        looks_v2 = len(payload) >= 5 and payload[3:5] == V2_MAGIC
+        if _decrypt_enabled() and looks_v2:
+            assembly_mode = "v2"
+        elif DECRYPT_MODE == "decrypt":
+            log("[REJECT] plaintext image received but DECRYPT_MODE='decrypt'")
+            reset_to_hunting("plaintext rejected (decrypt required)")
+            return
+        else:
+            assembly_mode = "v1"
+
+    if assembly_mode == "v2":
+        _process_v2(payload)
+        return
 
     # ========================================================
     # DEBUG RECORDING (Record EVERYTHING received)
@@ -556,4 +717,3 @@ while True:
         # LIMIT PRINT FLOODING
         if len(text) < 100:
             log(f"[MODEM] {text}")
-

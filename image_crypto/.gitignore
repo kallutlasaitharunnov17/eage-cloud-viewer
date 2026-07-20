@@ -1,0 +1,6 @@
+# NEVER commit real keys or crypto artifacts
+keys.json
+*.key
+*.enc
+__pycache__/
+*.pyc
