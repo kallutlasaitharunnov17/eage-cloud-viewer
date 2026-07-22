@@ -1,81 +1,141 @@
-<<<<<<< HEAD
-# eAge Surveillance Defence System
+# eAge Tactical Vision & Surveillance Defence System
 
-An end-to-end IoT and AI-driven surveillance system. The application receives image streams via a cellular modem connected to an STM32 board, routes the data to a host PC over UART, parses frames in-memory, logs them into an SQLite database, and runs three real-time Computer Vision pipelines (Face Recognition, Pose Distance Estimation, and Object Detection) without writing any temporary files to disk.
+An end-to-end IoT, embedded hardware, and AI-driven surveillance defence system. The platform captures optical/thermal imagery from IP cameras connected to embedded STM32 PL boards, transmits binary chunks over GSM cellular networks using MQTT, decodes raw serial streams on a host PC with GPS telemetry unpacking and AES envelope decryption, and executes a 4-stage automated Artificial Intelligence Computer Vision pipeline.
 
 ---
 
-##  System Architecture Flow
+## 🏗️ System Architecture Flow
 
 ```
-flowchart TD
-    A[Board encrypted v2] --> B[Image_decoder_with_GPS.py]
-    B --> C[received_images/image.jpg]
-    B --> D[received_images/image.json GPS]
-    E[Streamlit app.py] -->|watch folder| C
-    E -->|read GPS| D
-    E --> F[CV Pipelines]
-    F --> G[results/ + optional DB for outputs]
+                                      SYSTEM DATA PIPELINE
+                                      --------------------
 
+   +-----------------------+
+   |  Hikvision IP Camera  |
+   +-----------------------+
+               | Ethernet (HTTP JPEG Snapshots)
+               v
+   +-----------------------+
+   |  Transmitter PL Board |  <-- Embedded STM32 (Packets: Length + CRC32 + GPS Lat/Long Header)
+   +-----------------------+
+               | GSM Cellular Network / MQTT Broker
+               v
+   +-----------------------+
+   |   Receiver PL Board   |  <-- Embedded STM32 (Subscribe MQTT -> USB UART Streaming)
+   +-----------------------+
+               | USB / UART Serial (COM11 @ 115200 baud)
+               v
+   +-------------------------------------------------------------------+
+   |             Serial Ingestion & Telemetry Decoder                  |
+   |                  (Image_decoder_with_GPS.py)                      |
+   +-------------------------------------------------------------------+
+       |                                                   |
+       v (Reconstructed JPEG)                              v (Sidecar Telemetry JSON)
+   received_images/image_YYYYMMDD.jpg                  received_images/image_YYYYMMDD.json
+       |                                                   |
+       +-------------------------+-------------------------+
+                                 |
+                                 v
+   +-------------------------------------------------------------------+
+   |             Vision Dashboard & AI Processing App                  |
+   |                   (face_dist_obj_demo_app)                        |
+   +-------------------------------------------------------------------+
+                                 |
+       +-------------------------+-------------------------+-------------------------+
+       |                         |                         |                         |
+       v                         v                         v                         v
++------------------+     +------------------+     +------------------+     +------------------+
+| 🧑 Face Recogn.  |     | 🧍 Pose Distance |     | 📦 RGB Detection |     | 🔥 Infrared Detect|
+| (InsightFace/    |     | (YOLOv8-Pose +   |     | (YOLOv12n /      |     | (Custom YOLO     |
+|  FAISS Vector)   |     |  Focal Geometry) |     |  YOLOv8 COCO)    |     |  best.pt Model)  |
++------------------+     +------------------+     +------------------+     +------------------+
+       |                         |                         |                         |
+       +-------------------------+-------------------------+-------------------------+
+                                 |
+                                 v
+   +-------------------------------------------------------------------+
+   |                    Relational SQLite Database                     |
+   |                           (vision2.db)                            |
+   +-------------------------------------------------------------------+
 ```
 
 ---
 
-##  Part 1: Hardware System
+## 🛠️ Part 1: Hardware Transmission Layer (`board/`)
 
-The hardware components handle wireless network connectivity, cellular communication, and transferring data to the host PC.
+The embedded hardware stack handles image retrieval from field cameras, binary encapsulation, and wireless transmission. See [`board/README.md`](board/README.md) for detailed firmware build instructions.
 
-###  Hardware Stack
-*   **MCU Board**: STM32F767VITX development board running **ThreadX / NetXDuo RTOS**.
-*   **Cellular Modem**: Quectel EC200U (LTE/SIM/eSIM) interface connected to STM32 UART3.
-*   **PC Interface**: USB-to-UART bridge connected to STM32 UART1 for data redirection.
-
-###  How to Run & Test (Hardware)
-1.  **Open Project**: Import the `EthernetCommOnPLBoard/` project into **STM32CubeIDE**.
-2.  **Configuration**: Verify the MQTT broker hostname and APN configurations inside `Core/Src/main.c`.
-3.  **Build**: Click **Build** (hammer icon) in STM32CubeIDE to compile the project.
-4.  **Flash**: Connect your ST-LINK debug probe and click **Run / Debug** to load the program onto the board.
-5.  **Connect to PC**: Connect the UART1 pins on the STM32 board to the host PC using a USB-to-UART bridge (set bridge to 115200 baud).
-6.  **Test**: Open a serial monitor (e.g., PuTTY or Tera Term) on the PC's COM port. You should see raw incoming MQTT frames redirection when the board begins cellular communication.
+* **Camera Layer**: Hikvision IP network camera connected via point-to-point Ethernet retrieving HTTP JPEG snapshots.
+* **Transmitter Board**: STM32 PL board encapsulating payload length, CRC32 checksums, and double-precision GPS latitude/longitude into a binary header, chunking JPEG bytes, and publishing over GSM using MQTT.
+* **Receiver Board**: STM32 PL board subscribing to MQTT image topics and forwarding chunked byte streams to the host PC over USB UART serial.
 
 ---
 
-##  Part 2: AI Application & Dashboard
+## 🛰️ Part 2: Serial Decoder & Ingestion (`Image_decoder_with_GPS.py`)
 
-The AI application processes incoming streams in-memory, saves logs/images in SQLite, and displays results on a Streamlit dashboard.
+The python decoder script runs on the host PC, ingesting raw serial bytes from the Receiver PL Board:
 
-###  Software Stack
-*   **Web Dashboard**: Streamlit (Python 3.8+).
-*   **In-Memory DB**: SQLite (`vision2.db`) storing raw image and results `BLOB`s.
-*   **CV Libraries**: OpenCV, FAISS, Ultralytics YOLOv8/YOLO12.
+* **Serial Monitor**: Listens on UART interface (`COM11` at 115200 baud) for AT command markers (`+QMTRECV`).
+* **Header Telemetry Extraction**: Unpacks 27-byte Chunk 1 header containing total image size, CRC32 checksum, GPS Latitude, and GPS Longitude.
+* **Cryptographic Decryption (`image_crypto/`)**: Transparently decrypts encrypted payload envelopes using AES keystores prior to frame reassembly.
+* **CRC Verification & Output**: Verifies reconstructed frame CRC32 against header checksum, saves full-resolution JPEG frames to `received_images/`, and writes sidecar GPS telemetry `.json` files.
 
-###  How to Run & Test (AI Application)
+---
 
-#### 1. Setup Dependencies
-From a terminal, install the dependencies:
+## 🧠 Part 3: Vision Application & AI Pipelines (`face_dist_obj_demo_app/`)
+
+The automated intelligence suite continuously processes incoming surveillance streams, visualizes annotated feeds, and logs records into an SQLite database (`vision2.db`).
+
+### Computer Vision Pipeline Stage Details
+
+1. **🧑 Face Recognition (`pipelines/face_recognition.py`)**:
+   * Uses **InsightFace** (`FaceAnalysis`) for facial landmarking and feature extraction.
+   * Generates 512-dimensional embedding vectors, normalizes using L2 norm, and performs cosine similarity search via **FAISS** index against enrolled profiles in `models/face_embeddings.npz`.
+
+2. **🧍 Pose Distance Estimation (`pipelines/pose_distance.py`)**:
+   * Uses **YOLOv8 Pose** (`models/yolov8n-pose.pt`) to detect 17 skeletal keypoint joints.
+   * Calculates keypoint pixel dimensions and applies pinhole camera focal length geometry (`FOCAL_LENGTH = 896.0`) to estimate physical range/distance in meters.
+
+3. **📦 General RGB Object Detection (`pipelines/object_detection.py`)**:
+   * Uses **YOLOv12n / YOLOv8** to identify tactical targets, vehicles, equipment, and personnel in standard optical daylight feeds.
+
+4. **🔥 Thermal / Infrared Object Detection (`pipelines/infrared_detection.py`)**:
+   * Uses a custom fine-tuned **YOLOv8 Thermal Model** (`models/best.pt`) optimized for infrared imagery.
+   * Detects heat signatures and targets under complete darkness, fog, smoke, or adverse weather conditions.
+
+### Database Persistence (`db/db.py`)
+Stores structured detection outputs and location telemetry across tables:
+* `input_images`: Tracks filename, path, raw BLOB data, GPS coordinates, and processing status (`NEW`, `PROCESSING`, `DONE`, `FAILED`).
+* `face_results`: Stores facial recognition metadata and matched identities.
+* `pose_results`: Stores detected keypoints and estimated physical distances.
+* `object_results`: Stores RGB object classifications and bounding boxes.
+* `infrared_results`: Stores infrared target detections and thermal bounding boxes.
+
+---
+
+## 🚀 Execution & Quick Start Guide
+
+### 1. Install Dependencies
 ```bash
 cd face_dist_obj_demo_app
 pip install -r requirements.txt
 ```
 
-#### 2. Reset Database Schema
-Initialize/recreate the SQLite database tables:
+### 2. Reset / Initialize Database Schema
+From the `face_dist_obj_demo_app` directory:
 ```bash
 python reset_db.py
 ```
 
-#### 3. Run the Serial Receiver
-Run the listener script from the project root. Make sure to set the correct `PORT` (e.g., COM6) matching your hardware's COM port in `image_decode.py`:
+### 3. Launch Serial Ingestion & Telemetry Receiver
+Run from the repository root (ensure `PORT` in `Image_decoder_with_GPS.py` matches your COM port):
 ```bash
-# Run from project root
-python image_decode.py
+python Image_decoder_with_GPS.py
 ```
 
-#### 4. Run the Streamlit Dashboard
-Launch the dashboard web server:
+### 4. Launch Streamlit Vision Dashboard
+From the `face_dist_obj_demo_app` directory:
 ```bash
-# From face_dist_obj_demo_app directory
 streamlit run app.py
 ```
-Open [http://localhost:8501](http://localhost:8501) in your browser to view the processed stream.
-
+Open your browser at `http://localhost:8501` to view live incoming feeds, GPS coordinates, and 4-stage AI detection overlays.

@@ -22,7 +22,7 @@ graph TD
     G & H & I -->|Logs Metadata| E
 ```
 
-1. **Image Acquisition (`receive_image.py`)**: Runs in the workspace root, reads byte stream from a serial port (UART), extracts complete JPEG frames, sanitizes stream noise/overlap, and saves them to the root `Images/` folder.
+1. **Image Acquisition (`Image_decoder_with_GPS.py`)**: Runs in the workspace root, reads byte stream from a serial port (UART), extracts complete JPEG frames, sanitizes stream noise/overlap, and saves them to the root `Images/` folder.
 2. **Vision Dashboard (`face_dist_obj_demo_app/app.py`)**: A Streamlit dashboard that monitors `../Images/` for new frames, inserts them into an SQLite database (`vision2.db`), and passes them through face, pose, and object pipelines, storing predictions/annotated images in SQLite and the `results/` folder.
 
 ---

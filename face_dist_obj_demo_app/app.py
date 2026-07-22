@@ -14,6 +14,7 @@ if current_dir not in sys.path:
 from pipelines.face_recognition import recognize_faces_in_image
 from pipelines.pose_distance import process_image
 from pipelines.object_detection import run_object_detection
+from pipelines.infrared_detection import run_infrared_detection
 
 REPO_ROOT = os.path.dirname(current_dir)
 IMAGES_DIR = os.path.join(REPO_ROOT, "received_images")
@@ -153,6 +154,25 @@ else:
                     st.json(structured_obj_results)
             else:
                 st.info("No objects detected")
+
+            # -------- Infrared / Thermal Detection --------
+            st.markdown("### 🔥 Infrared / Thermal Object Detection")
+            img_ir, ir_results = run_infrared_detection(image_np)
+
+            structured_ir_results = {
+                "latitude": latitude,
+                "longitude": longitude,
+                "infrared_objects": ir_results,
+            }
+
+            if img_ir is not None:
+                st.image(img_ir, channels="BGR")
+                if ir_results:
+                    st.json(structured_ir_results)
+                else:
+                    st.info("No infrared targets detected")
+            else:
+                st.info("Infrared detection failed")
 
             processed.add(filename)
             save_processed(processed)

@@ -184,6 +184,7 @@ def drop_tables():
     cursor.execute("DROP TABLE IF EXISTS face_results")
     cursor.execute("DROP TABLE IF EXISTS pose_results")
     cursor.execute("DROP TABLE IF EXISTS object_results")
+    cursor.execute("DROP TABLE IF EXISTS infrared_results")
     cursor.execute("DROP TABLE IF EXISTS input_images")
     conn.commit()
     conn.close()
@@ -259,8 +260,25 @@ def init_db():
         )
     """)
 
+    # ------------------ INFRARED RESULTS ------------------
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS infrared_results (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            input_image_id INTEGER NOT NULL,
+            output_image_path TEXT,
+            output_image_bytes BLOB,
+            objects_detected INTEGER,
+            result_json TEXT,
+            latitude REAL DEFAULT 0.0,
+            longitude REAL DEFAULT 0.0,
+            status TEXT DEFAULT 'SUCCESS',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (input_image_id) REFERENCES input_images(id)
+        )
+    """)
+
     # Run migrations to dynamically add columns if tables already exist
-    for table in ["input_images", "face_results", "pose_results", "object_results"]:
+    for table in ["input_images", "face_results", "pose_results", "object_results", "infrared_results"]:
         for col in ["latitude", "longitude"]:
             try:
                 cursor.execute(f"ALTER TABLE {table} ADD COLUMN {col} REAL DEFAULT 0.0")
@@ -465,6 +483,44 @@ def insert_object_result(input_image_id, output_path, objects_detected, results_
     conn.commit()
     conn.close()
 
+def insert_infrared_result(input_image_id, output_path, objects_detected, results_json, status="SUCCESS", output_image_bytes=None, latitude=0.0, longitude=0.0):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    if isinstance(results_json, dict) and "objects" in results_json:
+        structured_results = results_json
+    else:
+        structured_results = {
+            "latitude": latitude,
+            "longitude": longitude,
+            "infrared_objects": results_json
+        }
+
+    cursor.execute("""
+        INSERT INTO infrared_results (
+            input_image_id,
+            output_image_path,
+            output_image_bytes,
+            objects_detected,
+            result_json,
+            latitude,
+            longitude,
+            status
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        input_image_id,
+        output_path,
+        output_image_bytes,
+        objects_detected,
+        json.dumps(structured_results, cls=NpEncoder),
+        latitude,
+        longitude,
+        status
+    ))
+    conn.commit()
+    conn.close()
+
 def clear_all_data():
     conn = get_connection()
     cursor = conn.cursor()
@@ -472,6 +528,7 @@ def clear_all_data():
     cursor.execute("DELETE FROM face_results")
     cursor.execute("DELETE FROM pose_results")
     cursor.execute("DELETE FROM object_results")
+    cursor.execute("DELETE FROM infrared_results")
     conn.commit()
     conn.close()
 
