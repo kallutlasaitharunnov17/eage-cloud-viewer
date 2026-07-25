@@ -1,7 +1,0 @@
-{
-  "_comment": "Copy this file to keys.json and replace with REAL keys. keys.json is git-ignored. Keys are 32-byte (256-bit) values, hex-encoded (64 hex chars). Generate with: python -m image_crypto.gen_key",
-  "keys": {
-    "1": "0000000000000000000000000000000000000000000000000000000000000000",
-    "2": "1111111111111111111111111111111111111111111111111111111111111111"
-  }
-}

@@ -1,9 +1,0 @@
-{
-  "crypto": {
-    "enabled": false,
-    "algorithm": "aes-256-gcm",
-    "key_id": 1,
-    "keys_file": "keys.json",
-    "on_plaintext_when_enabled": "reject"
-  }
-}
