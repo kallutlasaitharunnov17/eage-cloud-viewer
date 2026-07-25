@@ -2,6 +2,7 @@ import serial
 import struct
 import zlib
 import os
+import json
 import time
 from datetime import datetime
 
@@ -9,7 +10,7 @@ from datetime import datetime
 # CONFIG
 # ============================================================
 
-PORT = "COM6"
+PORT = "COM11"
 BAUDRATE = 115200
 
 SAVE_DIR = "received_images"
@@ -171,7 +172,7 @@ def reset_to_hunting(reason=""):
 # SAVE IMAGE
 # ============================================================
 
-def save_image(img_bytes):
+def save_image(img_bytes, latitude=None, longitude=None):
 
     global img_saved
     global max_image_size
@@ -192,6 +193,19 @@ def save_image(img_bytes):
         f"[SAVE] -> {filename} "
         f"({len(img_bytes)} bytes)"
     )
+
+    if latitude is not None and longitude is not None:
+        sidecar = os.path.splitext(filename)[0] + ".json"
+        try:
+            with open(sidecar, "w", encoding="utf-8") as fh:
+                json.dump(
+                    {"latitude": latitude, "longitude": longitude},
+                    fh,
+                    indent=2,
+                )
+            log(f"[GPS ] Sidecar written: {sidecar}")
+        except OSError as e:
+            log(f"[WARN] Failed to write GPS sidecar: {e}")
 
     if len(img_bytes) > max_image_size:
         max_image_size = len(img_bytes)
@@ -254,7 +268,7 @@ def decode_and_save_jpeg(image_bytes, expected_crc):
             f"expected=0x{expected_crc:08X}"
         )
 
-    save_image(jpeg_data)
+    save_image(jpeg_data, latitude=latitude, longitude=longitude)
     global debug_file
     global debug_filename
 
@@ -310,7 +324,7 @@ def _v2_finalize():
     log(f"[GPS ] Longitude: {result['longitude']:.8f}")
     if not (len(jpeg) >= 4 and jpeg[:2] == b"\xFF\xD8" and jpeg[-2:] == b"\xFF\xD9"):
         log("[WARN] decrypted payload missing JPEG SOI/EOI markers")
-    save_image(jpeg)
+    save_image(jpeg, latitude=result["latitude"], longitude=result["longitude"])
 
 
 def _process_v2(payload):
