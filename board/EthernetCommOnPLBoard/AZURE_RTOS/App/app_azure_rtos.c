@@ -84,22 +84,6 @@ VOID tx_application_define(VOID *first_unused_memory)
 
   VOID *memory_ptr;
 
-  /* Create semaphore with initial count = 0 (locked) */
-  UINT status = tx_semaphore_create(&tx_complete_semaphore, "TX Complete Semaphore", 0);
-
-  if (status != TX_SUCCESS)
-  {
-	  /* Handle error */
-  }
-
-  /* Create a semaphore with initial count = 1 */
-  status = tx_semaphore_create(&my_semaphore, "MySemaphore", 1);
-
-  if (status != TX_SUCCESS)
-  {
-	  /* Handle error */
-  }
-
   if (tx_byte_pool_create(&tx_app_byte_pool, "Tx App memory pool", tx_byte_pool_buffer, TX_APP_MEM_POOL_SIZE) != TX_SUCCESS)
   {
     /* USER CODE BEGIN TX_Byte_Pool_Error */

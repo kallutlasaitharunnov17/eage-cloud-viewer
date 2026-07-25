@@ -1,0 +1,3 @@
+# Encryption/decryption layer dependencies (PC-side decoder only).
+# The working transmit/receive pipeline does NOT depend on these.
+cryptography>=42.0.0

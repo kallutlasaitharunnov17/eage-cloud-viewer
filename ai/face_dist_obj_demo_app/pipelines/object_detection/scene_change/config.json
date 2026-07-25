@@ -1,0 +1,86 @@
+{
+  "scene_change": {
+    "alignment": {
+      "enabled": true,
+      "method": "orb_homography",
+      "orb_features": 5000,
+      "orb_scale_factor": 1.2,
+      "orb_n_levels": 8,
+      "orb_edge_threshold": 31,
+      "orb_first_level": 0,
+      "orb_wta_k": 2,
+      "orb_score_type": 0,
+      "orb_patch_size": 31,
+      "orb_fast_threshold": 20,
+      "ecc_warp_mode": "MOTION_HOMOGRAPHY",
+      "ecc_iterations": 50,
+      "ecc_eps": 1e-6
+    },
+    "change_detection": {
+      "method": "ssim",
+      "ssim_threshold": 0.85,
+      "diff_threshold": 30,
+      "gaussian_blur_ksize": 3
+    },
+    "noise_filtering": {
+      "morph_kernel_size": 5,
+      "morph_iterations": 2,
+      "min_change_area": 500,
+      "max_change_area": 500000,
+      "shadow_threshold": 40,
+      "lighting_compensation": true
+    },
+    "region_extraction": {
+      "min_area": 500,
+      "max_area": 500000,
+      "padding": 20,
+      "merge_overlapping": true,
+      "merge_iou_threshold": 0.3
+    },
+    "object_detection": {
+      "confidence_threshold": 0.35,
+      "iou_threshold": 0.45,
+      "run_on_full_image": false
+    },
+    "decision_engine": {
+      "yolo_confidence_threshold": 0.35,
+      "enable_unknown_structure": true,
+      "unknown_structure_threshold": 0.05,
+      "unknown_structure_severity": "Possible Intrusion",
+      "known_object_severity": {
+        "person": "High",
+        "vehicle": "Medium",
+        "truck": "High",
+        "car": "Medium",
+        "motorcycle": "Low",
+        "bicycle": "Low",
+        "bus": "High",
+        "train": "High",
+        "boat": "Medium",
+        "backpack": "Low",
+        "handbag": "Low",
+        "suitcase": "Low",
+        "tent": "Medium",
+        "barrier": "Medium"
+      }
+    },
+    "visualization": {
+      "save_change_mask": true,
+      "save_annotated": true,
+      "save_reference": true,
+      "save_current": true,
+      "output_dir": "results/scene_change",
+      "known_object_color": [0, 255, 0],
+      "unknown_structure_color": [0, 0, 255],
+      "change_region_color": [255, 255, 0],
+      "box_thickness": 2,
+      "font_scale": 0.6,
+      "font_thickness": 2
+    },
+    "reporting": {
+      "reference_time": "08:00",
+      "current_time": "16:00",
+      "save_report": true
+    }
+  }
+}
