@@ -307,8 +307,6 @@ static VOID App_Main_Thread_Entry(ULONG thread_input)
     tx_thread_relinquish();
     return;
 }
-<<<<<<< HEAD:board/EthernetCommOnPLBoard/NetXDuo/App/app_netxduo.c
-=======
 
 void gps_thread_entry(ULONG arg)
 {
@@ -318,7 +316,6 @@ void gps_thread_entry(ULONG arg)
         tx_thread_sleep(1);    // 1 tick
     }
 }
->>>>>>> 6bf130e263dbd8dcc4152936bf63ce83f7a50586:EthernetCommOnPLBoard/NetXDuo/App/app_netxduo.c
 /**
 * @brief  IP Address change callback.
 * @param ip_instance: NX_IP instance registered for this callback.

@@ -54,4 +54,11 @@ int image_crypto_build_envelope(uint8_t *image_buffer, uint32_t image_len,
                                 double latitude, double longitude,
                                 uint8_t *prefix_out, uint32_t *prefix_len_out);
 
+/*
+ * Cooperative yield called between encryption segments. Weak no-op by default;
+ * the application should override it to yield to the RTOS scheduler so the
+ * network/keep-alive thread runs during a long (software-AES) encryption pass.
+ */
+void image_crypto_yield(void);
+
 #endif /* INC_IMAGE_CRYPTO_H_ */

@@ -19,6 +19,17 @@
 #include "crypto_config.h"
 #if CRYPTO_ENABLED
 #include "image_crypto.h"
+#include "tx_api.h"
+/*
+ * Strong override of the crypto yield hook: give the CPU back to the ThreadX
+ * scheduler between encryption segments so the network/keep-alive thread runs
+ * during a long software-AES encryption pass. tx_thread_relinquish() returns
+ * immediately if nothing else is ready, so it adds no fixed delay.
+ */
+void image_crypto_yield(void)
+{
+    tx_thread_relinquish();
+}
 #endif
 
 unsigned char temp_buffer[CHUNK_SIZE+100] = {0};
@@ -435,7 +446,9 @@ static void publish_image_data_encrypted(void)
 	}
 
 	env_total = prefix_len + total_image_size;   /* full v2 envelope size */
-	gcrc = crc32_bit_by_bit(image_buffer, total_image_size); /* optional transport hint */
+	/* NOTE: no CRC pass here. The AEAD tag (inside the envelope) is the integrity
+	 * check for encrypted images, and a bit-by-bit CRC over the whole ciphertext
+	 * is a large no-yield CPU burst that can starve the network/keep-alive thread. */
 	snprintf((char *)topic, sizeof(topic), "image/data");
 
 	while (sent < env_total)
@@ -503,8 +516,6 @@ void publish_image_data()
 	uint8_t cmd[128] = {0};
 	uint8_t topic[64] = {0};
 
-<<<<<<< HEAD:board/EthernetCommOnPLBoard/Core/Src/ImageTransferThroughSIM.c
-=======
 #if CRYPTO_ENABLED
 	/* On-board encryption enabled: send encrypted v2 envelope, then return.
 	 * The plaintext code below is untouched and used only when CRYPTO_ENABLED==0. */
@@ -512,7 +523,6 @@ void publish_image_data()
 	return;
 #endif
 
->>>>>>> 6bf130e263dbd8dcc4152936bf63ce83f7a50586:EthernetCommOnPLBoard/Core/Src/ImageTransferThroughSIM.c
 	remaining_image_size = total_image_size;
 	offset = 0;
 	chunk_num = 0;
@@ -622,13 +632,8 @@ void publish_image_data()
 		if(chunk_num == 0)
 		{
 			//Send the image chunk along with the chunk size of two bytes
-<<<<<<< HEAD:board/EthernetCommOnPLBoard/Core/Src/ImageTransferThroughSIM.c
-			publish_data(temp_buffer, chunk_size+11);
-			send_image_data_to_pc(temp_buffer, chunk_size+11);
-=======
 			publish_data(temp_buffer, chunk_size+27);
 			send_image_data_to_pc(temp_buffer, chunk_size+27);
->>>>>>> 6bf130e263dbd8dcc4152936bf63ce83f7a50586:EthernetCommOnPLBoard/Core/Src/ImageTransferThroughSIM.c
 		}
 		else
 		{

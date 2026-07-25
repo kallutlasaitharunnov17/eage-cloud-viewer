@@ -25,13 +25,15 @@
 /* ====================================================================
  * 2) ALGORITHM SELECTION (must match a decryptor algo_id on the PC side)
  *      1 = ChaCha20-Poly1305 (default; best fit for STM32F767, no AES HW)
- *    (AES-256-GCM = 2 is available on the PC side; add a matching firmware
- *     provider here if/when needed. The envelope/algo_id scheme is unchanged.)
+ *      2 = AES-256-GCM       (software; for FIPS/interop needs)
+ *    Both are implemented in firmware and share the same v2 envelope; only the
+ *    algo_id byte differs, and the PC decryptor auto-selects from it.
  * ==================================================================== */
 #define CRYPTO_ALGO_CHACHA20_POLY1305  1
+#define CRYPTO_ALGO_AES256_GCM         2
 
 #ifndef CRYPTO_ALGO_ID
-#define CRYPTO_ALGO_ID  CRYPTO_ALGO_CHACHA20_POLY1305
+#define CRYPTO_ALGO_ID  CRYPTO_ALGO_AES256_GCM //CRYPTO_ALGO_CHACHA20_POLY1305  //CRYPTO_ALGO_AES256_GCM //
 #endif
 
 /* ====================================================================
@@ -63,6 +65,18 @@
  * ==================================================================== */
 #ifndef CRYPTO_RUN_SELFTEST
 #define CRYPTO_RUN_SELFTEST  1
+#endif
+
+/* ====================================================================
+ * 6) RTOS YIELD DURING IMAGE ENCRYPTION
+ *    Software AES-256-GCM is CPU-heavy; encrypting a whole image in one
+ *    uninterrupted burst can starve the network/keep-alive thread and drop the
+ *    modem link. The image is encrypted in segments of this many bytes, calling
+ *    image_crypto_yield() between segments so other threads get the CPU.
+ *    (ChaCha20-Poly1305 is light; the segmenting is harmless there too.)
+ * ==================================================================== */
+#ifndef CRYPTO_YIELD_SEGMENT_BYTES
+#define CRYPTO_YIELD_SEGMENT_BYTES  2048 //8192
 #endif
 
 #endif /* INC_CRYPTO_CONFIG_H_ */

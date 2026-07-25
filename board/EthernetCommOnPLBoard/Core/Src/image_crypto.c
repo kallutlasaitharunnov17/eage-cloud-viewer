@@ -3,17 +3,42 @@
  *
  * On-board image encryption: builds the v2 encrypted envelope (see image_crypto.h).
  * Only meaningful when CRYPTO_ENABLED == 1. Encrypts latitude + longitude + JPEG
- * with ChaCha20-Poly1305 and produces a transmit prefix; the image ciphertext is
- * written back into image_buffer in place (to avoid a second large RAM buffer).
+ * and produces a transmit prefix; the image ciphertext is written back into
+ * image_buffer in place (to avoid a second large RAM buffer).
+ *
+ * The AEAD algorithm is selected at compile time by CRYPTO_ALGO_ID
+ * (crypto_config.h): ChaCha20-Poly1305 (1) or AES-256-GCM (2). Both use a
+ * 12-byte nonce and 16-byte tag and the identical v2 envelope; only algo_id
+ * differs on the wire, and the PC decryptor auto-selects from it.
  */
 
 #include "crypto_config.h"
 #include "image_crypto.h"
-#include "chacha20poly1305.h"
 #include <string.h>
 #include "stm32f7xx_hal.h"
 #include "stm32f7xx_hal_rng.h"
 
+
+/* ---- Select the AEAD provider by algorithm id (uniform interface) ---- */
+#if (CRYPTO_ALGO_ID == CRYPTO_ALGO_AES256_GCM)
+  #include "aes_gcm.h"
+  typedef aes256gcm_enc_ctx aead_enc_ctx_t;
+  #define AEAD_INIT      aes256gcm_enc_init
+  #define AEAD_UPDATE    aes256gcm_enc_update
+  #define AEAD_FINISH    aes256gcm_enc_finish
+  #define AEAD_SELFTEST  aes256gcm_selftest
+  #define AEAD_NONCE_LEN AES_GCM_NONCE_LEN
+  #define AEAD_TAG_LEN   AES_GCM_TAG_LEN
+#else
+  #include "chacha20poly1305.h"
+  typedef cc20p1305_enc_ctx aead_enc_ctx_t;
+  #define AEAD_INIT      cc20p1305_enc_init
+  #define AEAD_UPDATE    cc20p1305_enc_update
+  #define AEAD_FINISH    cc20p1305_enc_finish
+  #define AEAD_SELFTEST  chacha20poly1305_selftest
+  #define AEAD_NONCE_LEN CC20P1305_NONCE_LEN
+  #define AEAD_TAG_LEN   CC20P1305_TAG_LEN
+#endif
 
 #if CRYPTO_USE_HAL_RNG
 #include "main.h"                 /* for RNG_HandleTypeDef / HAL_RNG_* */
@@ -34,6 +59,14 @@ static const uint8_t CRYPTO_KEY_BYTES[32] = {
 /* Per-image replay counter. NOTE: for real replay protection this must be
  * persisted across reboots (e.g. in flash/backup RAM). Kept in RAM here. */
 static uint32_t s_image_counter = 0;
+
+/*
+ * Cooperative yield called between encryption segments. Default is a no-op
+ * (weak). The application provides a strong override that yields to the RTOS
+ * scheduler (e.g. tx_thread_relinquish()) so the network/keep-alive thread runs
+ * during a long encryption pass. See ImageTransferThroughSIM.c.
+ */
+__attribute__((weak)) void image_crypto_yield(void) { }
 
 static void store32_be(uint8_t *p, uint32_t v)
 {
@@ -71,12 +104,12 @@ int image_crypto_build_envelope(uint8_t *image_buffer, uint32_t image_len,
                                 double latitude, double longitude,
                                 uint8_t *prefix_out, uint32_t *prefix_len_out)
 {
-    uint8_t nonce[CC20P1305_NONCE_LEN];
-    uint8_t tag[CC20P1305_TAG_LEN];
+    uint8_t nonce[AEAD_NONCE_LEN];
+    uint8_t tag[AEAD_TAG_LEN];
     uint8_t gps_plain[16];
     uint8_t gps_ct[16];
-    uint8_t aad[15 + CC20P1305_NONCE_LEN];
-    cc20p1305_enc_ctx ctx;
+    uint8_t aad[15 + AEAD_NONCE_LEN];
+    aead_enc_ctx_t ctx;
     uint32_t counter;
     uint32_t ciphertext_len;
     uint8_t *p;
@@ -84,7 +117,14 @@ int image_crypto_build_envelope(uint8_t *image_buffer, uint32_t image_len,
     if (image_buffer == NULL || prefix_out == NULL || prefix_len_out == NULL) return 0;
 
 #if CRYPTO_RUN_SELFTEST
-    if (!chacha20poly1305_selftest()) return 0;   /* refuse to encrypt if broken */
+    /* Run the known-answer self-test ONCE (first image), not every image, to
+     * avoid a repeated CPU/stack cost per frame. Still refuses to encrypt if the
+     * cipher is broken. */
+    {
+        static uint8_t selftest_ok = 0;   /* 0=untested, 1=passed, 2=failed */
+        if (selftest_ok == 0) selftest_ok = AEAD_SELFTEST() ? 1 : 2;
+        if (selftest_ok != 1) return 0;
+    }
 #endif
 
     counter = ++s_image_counter;
@@ -104,20 +144,32 @@ int image_crypto_build_envelope(uint8_t *image_buffer, uint32_t image_len,
     *p++ = (uint8_t)CRYPTO_KEY_ID;                 /* key_id */
     store32_be(p, counter); p += 4;               /* counter */
     store32_be(p, ciphertext_len); p += 4;        /* ciphertext_len */
-    *p++ = (uint8_t)CC20P1305_NONCE_LEN;          /* nonce_len */
-    *p++ = (uint8_t)CC20P1305_TAG_LEN;            /* tag_len */
-    memcpy(p, nonce, CC20P1305_NONCE_LEN);        /* nonce */
+    *p++ = (uint8_t)AEAD_NONCE_LEN;               /* nonce_len */
+    *p++ = (uint8_t)AEAD_TAG_LEN;                 /* tag_len */
+    memcpy(p, nonce, AEAD_NONCE_LEN);             /* nonce */
 
-    /* Encrypt: GPS prefix, then image in place. Tag covers GPS_ct + image_ct. */
-    cc20p1305_enc_init(&ctx, CRYPTO_KEY_BYTES, nonce, aad, sizeof(aad));
-    cc20p1305_enc_update(&ctx, gps_plain, gps_ct, sizeof(gps_plain));
-    cc20p1305_enc_update(&ctx, image_buffer, image_buffer, image_len);
-    cc20p1305_enc_finish(&ctx, tag);
+    /* Encrypt: GPS prefix, then image in place. Tag covers GPS_ct + image_ct.
+     * The image is processed in segments with a yield between them so a long
+     * (software-AES) encryption pass does not starve the network/keep-alive
+     * thread and drop the modem link. */
+    AEAD_INIT(&ctx, CRYPTO_KEY_BYTES, nonce, aad, sizeof(aad));
+    AEAD_UPDATE(&ctx, gps_plain, gps_ct, sizeof(gps_plain));
+    {
+        uint32_t off = 0;
+        while (off < image_len) {
+            uint32_t seg = image_len - off;
+            if (seg > (uint32_t)CRYPTO_YIELD_SEGMENT_BYTES) seg = (uint32_t)CRYPTO_YIELD_SEGMENT_BYTES;
+            AEAD_UPDATE(&ctx, image_buffer + off, image_buffer + off, seg);
+            off += seg;
+            image_crypto_yield();
+        }
+    }
+    AEAD_FINISH(&ctx, tag);
 
     /* Assemble transmit prefix = header(15) + nonce(12) + tag(16) + gps_ct(16). */
     p = prefix_out;
     memcpy(p, aad, sizeof(aad)); p += sizeof(aad);   /* header(15)+nonce(12) = 27 */
-    memcpy(p, tag, CC20P1305_TAG_LEN); p += CC20P1305_TAG_LEN;
+    memcpy(p, tag, AEAD_TAG_LEN); p += AEAD_TAG_LEN;
     memcpy(p, gps_ct, sizeof(gps_ct)); p += sizeof(gps_ct);
 
     *prefix_len_out = (uint32_t)(p - prefix_out);    /* = IMAGE_CRYPTO_PREFIX_LEN (59) */

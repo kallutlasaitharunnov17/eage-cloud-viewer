@@ -12,6 +12,7 @@ C_SRCS += \
 ../Core/Src/ImageReceive.c \
 ../Core/Src/ImageTransferThroughSIM.c \
 ../Core/Src/SMSThrougheSIM.c \
+../Core/Src/aes_gcm.c \
 ../Core/Src/app_threadx.c \
 ../Core/Src/chacha20poly1305.c \
 ../Core/Src/gps.c \
@@ -29,6 +30,7 @@ OBJS += \
 ./Core/Src/ImageReceive.o \
 ./Core/Src/ImageTransferThroughSIM.o \
 ./Core/Src/SMSThrougheSIM.o \
+./Core/Src/aes_gcm.o \
 ./Core/Src/app_threadx.o \
 ./Core/Src/chacha20poly1305.o \
 ./Core/Src/gps.o \
@@ -50,6 +52,7 @@ C_DEPS += \
 ./Core/Src/ImageReceive.d \
 ./Core/Src/ImageTransferThroughSIM.d \
 ./Core/Src/SMSThrougheSIM.d \
+./Core/Src/aes_gcm.d \
 ./Core/Src/app_threadx.d \
 ./Core/Src/chacha20poly1305.d \
 ./Core/Src/gps.d \
@@ -72,7 +75,7 @@ Core/Src/%.o: ../Core/Src/%.s Core/Src/subdir.mk
 clean: clean-Core-2f-Src
 
 clean-Core-2f-Src:
-	-$(RM) ./Core/Src/Base64EncodeDecode.cyclo ./Core/Src/Base64EncodeDecode.d ./Core/Src/Base64EncodeDecode.o ./Core/Src/Base64EncodeDecode.su ./Core/Src/ImageReceive.cyclo ./Core/Src/ImageReceive.d ./Core/Src/ImageReceive.o ./Core/Src/ImageReceive.su ./Core/Src/ImageTransferThroughSIM.cyclo ./Core/Src/ImageTransferThroughSIM.d ./Core/Src/ImageTransferThroughSIM.o ./Core/Src/ImageTransferThroughSIM.su ./Core/Src/SMSThrougheSIM.cyclo ./Core/Src/SMSThrougheSIM.d ./Core/Src/SMSThrougheSIM.o ./Core/Src/SMSThrougheSIM.su ./Core/Src/app_threadx.cyclo ./Core/Src/app_threadx.d ./Core/Src/app_threadx.o ./Core/Src/app_threadx.su ./Core/Src/chacha20poly1305.cyclo ./Core/Src/chacha20poly1305.d ./Core/Src/chacha20poly1305.o ./Core/Src/chacha20poly1305.su ./Core/Src/gps.cyclo ./Core/Src/gps.d ./Core/Src/gps.o ./Core/Src/gps.su ./Core/Src/image_crypto.cyclo ./Core/Src/image_crypto.d ./Core/Src/image_crypto.o ./Core/Src/image_crypto.su ./Core/Src/main.cyclo ./Core/Src/main.d ./Core/Src/main.o ./Core/Src/main.su ./Core/Src/stm32f7xx_hal_msp.cyclo ./Core/Src/stm32f7xx_hal_msp.d ./Core/Src/stm32f7xx_hal_msp.o ./Core/Src/stm32f7xx_hal_msp.su ./Core/Src/stm32f7xx_hal_timebase_tim.cyclo ./Core/Src/stm32f7xx_hal_timebase_tim.d ./Core/Src/stm32f7xx_hal_timebase_tim.o ./Core/Src/stm32f7xx_hal_timebase_tim.su ./Core/Src/stm32f7xx_it.cyclo ./Core/Src/stm32f7xx_it.d ./Core/Src/stm32f7xx_it.o ./Core/Src/stm32f7xx_it.su ./Core/Src/syscalls.cyclo ./Core/Src/syscalls.d ./Core/Src/syscalls.o ./Core/Src/syscalls.su ./Core/Src/sysmem.cyclo ./Core/Src/sysmem.d ./Core/Src/sysmem.o ./Core/Src/sysmem.su ./Core/Src/system_stm32f7xx.cyclo ./Core/Src/system_stm32f7xx.d ./Core/Src/system_stm32f7xx.o ./Core/Src/system_stm32f7xx.su ./Core/Src/tx_initialize_low_level.d ./Core/Src/tx_initialize_low_level.o
+	-$(RM) ./Core/Src/Base64EncodeDecode.cyclo ./Core/Src/Base64EncodeDecode.d ./Core/Src/Base64EncodeDecode.o ./Core/Src/Base64EncodeDecode.su ./Core/Src/ImageReceive.cyclo ./Core/Src/ImageReceive.d ./Core/Src/ImageReceive.o ./Core/Src/ImageReceive.su ./Core/Src/ImageTransferThroughSIM.cyclo ./Core/Src/ImageTransferThroughSIM.d ./Core/Src/ImageTransferThroughSIM.o ./Core/Src/ImageTransferThroughSIM.su ./Core/Src/SMSThrougheSIM.cyclo ./Core/Src/SMSThrougheSIM.d ./Core/Src/SMSThrougheSIM.o ./Core/Src/SMSThrougheSIM.su ./Core/Src/aes_gcm.cyclo ./Core/Src/aes_gcm.d ./Core/Src/aes_gcm.o ./Core/Src/aes_gcm.su ./Core/Src/app_threadx.cyclo ./Core/Src/app_threadx.d ./Core/Src/app_threadx.o ./Core/Src/app_threadx.su ./Core/Src/chacha20poly1305.cyclo ./Core/Src/chacha20poly1305.d ./Core/Src/chacha20poly1305.o ./Core/Src/chacha20poly1305.su ./Core/Src/gps.cyclo ./Core/Src/gps.d ./Core/Src/gps.o ./Core/Src/gps.su ./Core/Src/image_crypto.cyclo ./Core/Src/image_crypto.d ./Core/Src/image_crypto.o ./Core/Src/image_crypto.su ./Core/Src/main.cyclo ./Core/Src/main.d ./Core/Src/main.o ./Core/Src/main.su ./Core/Src/stm32f7xx_hal_msp.cyclo ./Core/Src/stm32f7xx_hal_msp.d ./Core/Src/stm32f7xx_hal_msp.o ./Core/Src/stm32f7xx_hal_msp.su ./Core/Src/stm32f7xx_hal_timebase_tim.cyclo ./Core/Src/stm32f7xx_hal_timebase_tim.d ./Core/Src/stm32f7xx_hal_timebase_tim.o ./Core/Src/stm32f7xx_hal_timebase_tim.su ./Core/Src/stm32f7xx_it.cyclo ./Core/Src/stm32f7xx_it.d ./Core/Src/stm32f7xx_it.o ./Core/Src/stm32f7xx_it.su ./Core/Src/syscalls.cyclo ./Core/Src/syscalls.d ./Core/Src/syscalls.o ./Core/Src/syscalls.su ./Core/Src/sysmem.cyclo ./Core/Src/sysmem.d ./Core/Src/sysmem.o ./Core/Src/sysmem.su ./Core/Src/system_stm32f7xx.cyclo ./Core/Src/system_stm32f7xx.d ./Core/Src/system_stm32f7xx.o ./Core/Src/system_stm32f7xx.su ./Core/Src/tx_initialize_low_level.d ./Core/Src/tx_initialize_low_level.o
 
 .PHONY: clean-Core-2f-Src
 

@@ -34,11 +34,7 @@ uint32_t chunk_count = 0;
 uint32_t timediff = 0;
 uint32_t dummySubscriptionSuccessCount = 0;
 uint32_t dummySubscriptionFailedCount = 0;
-<<<<<<< HEAD:board/EthernetCommOnPLBoard/Core/Src/ImageReceive.c
-char baseClientId[20] = "clientID32";
-=======
 char baseClientId[20] = "clientID12";
->>>>>>> 6bf130e263dbd8dcc4152936bf63ce83f7a50586:EthernetCommOnPLBoard/Core/Src/ImageReceive.c
 uint32_t clientIdCount = 0;
 uint32_t prev_image_offset = 0;
 uint8_t prev_chunk_id = 0;
