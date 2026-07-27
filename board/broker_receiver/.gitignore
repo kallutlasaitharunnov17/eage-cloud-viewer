@@ -1,0 +1,13 @@
+# Python cache
+__pycache__/
+*.pyc
+
+# Runtime output (received/decoded images + GPS sidecars)
+received_images/
+
+# Local self-test artifacts
+selftest_out/
+
+# Virtual environments
+.venv/
+venv/

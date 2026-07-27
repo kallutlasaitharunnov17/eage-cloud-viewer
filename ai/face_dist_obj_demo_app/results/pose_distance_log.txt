@@ -74,3 +74,10 @@
 2026-07-22 18:44:04,305 - INFO - YOLOv8 Pose model loaded.
 2026-07-22 18:58:20,104 - INFO - YOLOv8 Pose model loaded.
 2026-07-22 19:21:36,133 - INFO - YOLOv8 Pose model loaded.
+2026-07-27 15:59:58,221 - INFO - YOLOv8 Pose model loaded.
+2026-07-27 16:22:58,721 - INFO - YOLOv8 Pose model loaded.
+2026-07-27 16:22:58,721 - INFO - YOLOv8 Pose model loaded.
+2026-07-27 17:02:40,559 - INFO - YOLOv8 Pose model loaded.
+2026-07-27 18:05:06,126 - INFO - YOLOv8 Pose model loaded.
+2026-07-27 18:22:21,162 - INFO - YOLOv8 Pose model loaded.
+2026-07-27 18:22:21,162 - INFO - YOLOv8 Pose model loaded.

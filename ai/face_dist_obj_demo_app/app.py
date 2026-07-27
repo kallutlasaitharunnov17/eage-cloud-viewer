@@ -15,6 +15,7 @@ from pipelines.face_recognition import recognize_faces_in_image
 from pipelines.pose_distance import process_image
 from pipelines.object_detection import run_object_detection
 from pipelines.infrared_detection import run_infrared_detection
+from pipelines.object_detection.scene_change import detect_scene_changes
 
 REPO_ROOT = os.path.dirname(current_dir)
 IMAGES_DIR = os.path.join(REPO_ROOT, "received_images")

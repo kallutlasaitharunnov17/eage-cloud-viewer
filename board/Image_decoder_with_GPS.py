@@ -4,20 +4,22 @@ import zlib
 import os
 import json
 import time
+import cv2
+import numpy as np
 from datetime import datetime
 
 # ============================================================
 # CONFIG
 # ============================================================
 
-PORT = "COM11"
+PORT = "COM6"
 BAUDRATE = 115200
 
-SAVE_DIR = "received_images"
+SAVE_DIR = os.path.join("..", "ai", "received_images")
 
 os.makedirs(SAVE_DIR, exist_ok=True)
 
-FAILED_DIR = "failed_images"
+FAILED_DIR = os.path.join("..", "ai", "failed_images")
 
 os.makedirs(FAILED_DIR, exist_ok=True)
 
@@ -61,6 +63,35 @@ except Exception as _e:  # keep the decoder usable even if crypto libs are absen
 
 _KEYSTORE = None
 
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_PIPELINES_ROOT = os.path.join(_REPO_ROOT, "ai", "face_dist_obj_demo_app")
+if _PIPELINES_ROOT not in sys.path:
+    sys.path.insert(0, _PIPELINES_ROOT)
+
+try:
+    from pipelines.object_detection.scene_change import detect_scene_changes
+    _SCENE_CHANGE_IMPORT_OK = True
+    _SCENE_CHANGE_IMPORT_ERR = ""
+except Exception as _e:
+    _SCENE_CHANGE_IMPORT_OK = False
+    _SCENE_CHANGE_IMPORT_ERR = str(_e)
+
+try:
+    from pipelines.infrared_detection import run_infrared_detection
+    _INFRARED_IMPORT_OK = True
+    _INFRARED_IMPORT_ERR = ""
+except Exception as _e:
+    _INFRARED_IMPORT_OK = False
+    _INFRARED_IMPORT_ERR = str(_e)
+
+# ============================================================
+# REFERENCE IMAGE CONFIG
+# ============================================================
+
+REFERENCE_DIR = os.path.join(_REPO_ROOT, "reference_images")
+
+os.makedirs(REFERENCE_DIR, exist_ok=True)
+
 
 def _decrypt_enabled():
     return DECRYPT_MODE in ("auto", "decrypt") and _CRYPTO_IMPORT_OK
@@ -72,6 +103,155 @@ def _get_keystore():
         cfg = _load_crypto_config(_CRYPTO_CONFIG_PATH)
         _KEYSTORE = _KeyStore.from_file(cfg.keys_file)
     return _KEYSTORE
+
+
+# ============================================================
+# REFERENCE IMAGE MANAGEMENT
+# ============================================================
+
+def get_reference_image_path(filename):
+    return os.path.join(REFERENCE_DIR, filename)
+
+
+def save_reference_image(image_bytes, filename=None):
+    if filename is None:
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+        filename = f"reference_{timestamp}.jpg"
+    filepath = get_reference_image_path(filename)
+    with open(filepath, "wb") as f:
+        f.write(image_bytes)
+    log(f"[REFERENCE] Saved: {filepath}")
+    return filepath
+
+
+def load_reference_image(filename):
+    filepath = get_reference_image_path(filename)
+    if not os.path.exists(filepath):
+        log(f"[REFERENCE] File not found: {filepath}")
+        return None
+    with open(filepath, "rb") as f:
+        image_bytes = f.read()
+    image_array = np.frombuffer(image_bytes, dtype=np.uint8)
+    image = cv2.imdecode(image_array, cv2.IMREAD_COLOR)
+    if image is None:
+        log(f"[REFERENCE] Failed to decode: {filepath}")
+        return None
+    log(f"[REFERENCE] Loaded: {filepath}")
+    return image
+
+
+def list_reference_images():
+    if not os.path.isdir(REFERENCE_DIR):
+        return []
+    return sorted([
+        f for f in os.listdir(REFERENCE_DIR)
+        if f.lower().endswith((".jpg", ".jpeg", ".png", ".bmp", ".tiff"))
+    ])
+
+
+def clear_reference_image(filename):
+    filepath = get_reference_image_path(filename)
+    if os.path.exists(filepath):
+        os.remove(filepath)
+        log(f"[REFERENCE] Cleared: {filepath}")
+        return True
+    return False
+
+
+def clear_all_reference_images():
+    if not os.path.isdir(REFERENCE_DIR):
+        return 0
+    count = 0
+    for fname in os.listdir(REFERENCE_DIR):
+        fpath = os.path.join(REFERENCE_DIR, fname)
+        if os.path.isfile(fpath):
+            os.remove(fpath)
+            count += 1
+    log(f"[REFERENCE] Cleared {count} reference images")
+    return count
+
+
+def has_reference_image():
+    return len(list_reference_images()) > 0
+
+
+def get_latest_reference_image():
+    images = list_reference_images()
+    if not images:
+        return None, None
+    latest = images[-1]
+    image = load_reference_image(latest)
+    return latest, image
+
+
+try:
+    import streamlit as st
+    _STREAMLIT_IMPORT_OK = True
+except Exception:
+    _STREAMLIT_IMPORT_OK = False
+
+
+def render_reference_sidebar():
+    if not _STREAMLIT_IMPORT_OK:
+        return None, False
+
+    st.sidebar.title("Reference Image")
+
+    ref_images = list_reference_images()
+
+    with st.sidebar:
+        st.markdown("### Set Reference Image")
+
+        selected = st.selectbox(
+            "Choose reference image",
+            [""] + ref_images,
+            index=0,
+        )
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+            if st.button("Set Reference", use_container_width=True):
+                if selected:
+                    st.session_state["reference_image"] = selected
+                    st.session_state["reference_set"] = True
+                    st.sidebar.success(f"Reference set: {selected}")
+                else:
+                    st.sidebar.warning("Select a reference image first")
+
+        with col2:
+            if st.button("Clear Reference", use_container_width=True):
+                st.session_state["reference_image"] = None
+                st.session_state["reference_set"] = False
+                st.sidebar.info("Reference cleared")
+
+        st.markdown("---")
+        st.markdown("### Reference Management")
+
+        if st.button("List Reference Images", use_container_width=True):
+            if ref_images:
+                for img in ref_images:
+                    st.sidebar.text(img)
+            else:
+                st.sidebar.info("No reference images found")
+
+        if st.button("Clear All References", use_container_width=True):
+            clear_all_reference_images()
+            st.sidebar.warning("All reference images cleared")
+
+        uploaded = st.file_uploader(
+            "Choose an image",
+            type=["jpg", "jpeg", "png", "bmp"],
+            key="ref_upload",
+        )
+        if uploaded is not None:
+            save_reference_image(uploaded.read())
+            st.sidebar.success("Reference image saved")
+
+    reference_filename = st.session_state.get("reference_image")
+    reference_set = st.session_state.get("reference_set", False)
+
+    return reference_filename, reference_set
 
 
 # ============================================================
@@ -618,6 +798,44 @@ def process_payload(payload):
             image_bytes,
             expected_crc
         )
+
+        if _INFRARED_IMPORT_OK:
+            try:
+                image_np = cv2.imdecode(
+                    np.frombuffer(image_bytes, dtype=np.uint8),
+                    cv2.IMREAD_COLOR,
+                )
+                if image_np is not None:
+                    img_ir, ir_results = run_infrared_detection(image_np)
+                    log(
+                        f"[IR] Infrared detection: "
+                        f"{len(ir_results)} targets found"
+                    )
+            except Exception as _e:
+                log(f"[IR] Infrared detection error: {_e}")
+
+        if _SCENE_CHANGE_IMPORT_OK and has_reference_image():
+            try:
+                current_image = cv2.imdecode(
+                    np.frombuffer(image_bytes, dtype=np.uint8),
+                    cv2.IMREAD_COLOR,
+                )
+                if current_image is not None:
+                    ref_filename, ref_image = get_latest_reference_image()
+                    if ref_image is not None:
+                        result = detect_scene_changes(
+                            ref_image,
+                            current_image,
+                        )
+                        summary = result.get("summary", {})
+                        log(
+                            f"[SCENE] Scene change detected: "
+                            f"total={summary.get('total_changes', 0)} "
+                            f"new_obj={summary.get('new_objects_count', 0)} "
+                            f"status={summary.get('overall_status', 'UNKNOWN')}"
+                        )
+            except Exception as _e:
+                log(f"[SCENE] Scene change detection error: {_e}")
 
         if image_start_time is not None:
             rx_time = time.time() - image_start_time

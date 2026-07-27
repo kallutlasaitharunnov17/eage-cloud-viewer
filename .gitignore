@@ -1,5 +1,8 @@
 # Eclipse / STM32CubeIDE workspace metadata
 .metadata/
+.kilo/
+ai/received_images/
+ai/failed_images/
 
 # Build output
 Debug/

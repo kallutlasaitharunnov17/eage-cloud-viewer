@@ -1,0 +1,5 @@
+# Direct MQTT broker image receiver (defense)
+paho-mqtt>=2.0.0
+
+# Required only when DECRYPT_MODE is "auto" or "decrypt" (reuses board/image_crypto).
+cryptography>=42.0.0
