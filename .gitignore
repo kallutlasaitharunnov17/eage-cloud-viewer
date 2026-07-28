@@ -1,13 +1,11 @@
-# Eclipse / STM32CubeIDE workspace metadata
-*.metadata/
+# Metadata
+.metadata/
+**/.metadata/
 .kilo/
 
-# Project-generated results
-
-ai/face_dist_obj_demo_app/results/
-
-# Python cache
-__pycache__/
-ai/__pycache__/
-board/__pycache__/
+# Python Cache
+**/__pycache__/
 *.pyc
+
+# Results directories anywhere in the repository
+**/results/
