@@ -3,6 +3,7 @@
 .kilo/
 
 # Project-generated results
+
 ai/face_dist_obj_demo_app/results/
 
 # Python cache
