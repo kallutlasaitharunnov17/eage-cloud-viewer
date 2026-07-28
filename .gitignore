@@ -1,12 +1,11 @@
 # Eclipse / STM32CubeIDE workspace metadata
-.metadata/
+*.metadata/
 .kilo/
-ai/received_images/
-ai/failed_images/
+ai/face_dist_obj_demo_app/results/
 
 # Build output
 Debug/
 
 # Python cache
-__pycache__/
+*__pycache__/
 *.pyc
