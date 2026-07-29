@@ -10,3 +10,4 @@
 # Results directories anywhere in the repository
 **/results/
 **/images/
+**/vision2.db
