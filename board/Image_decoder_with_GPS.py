@@ -15,13 +15,8 @@ from datetime import datetime
 PORT = "COM6"
 BAUDRATE = 115200
 
-SAVE_DIR = os.path.join("..", "ai", "received_images")
-
-os.makedirs(SAVE_DIR, exist_ok=True)
-
-FAILED_DIR = os.path.join("..", "ai", "failed_images")
-
-os.makedirs(FAILED_DIR, exist_ok=True)
+SAVE_DIR = None
+FAILED_DIR = None
 
 # MQTT framing
 START_MARKER = bytes.fromhex(
@@ -83,6 +78,21 @@ try:
 except Exception as _e:
     _INFRARED_IMPORT_OK = False
     _INFRARED_IMPORT_ERR = str(_e)
+
+# ---------------------------------------------------------------------------
+# DB support — save received images to the DB instead of filesystem
+# ---------------------------------------------------------------------------
+_DB_IMPORT_OK = False
+_DB_IMPORT_ERR = ""
+try:
+    _DB_PATH = os.path.join(_PIPELINES_ROOT, "db", "db.py")
+    if _PIPELINES_ROOT not in sys.path:
+        sys.path.insert(0, _PIPELINES_ROOT)
+    from db.db import insert_received_image, insert_result_log
+    _DB_IMPORT_OK = True
+except Exception as _e:
+    _DB_IMPORT_OK = False
+    _DB_IMPORT_ERR = str(_e)
 
 # ============================================================
 # REFERENCE IMAGE CONFIG
@@ -360,32 +370,24 @@ def save_image(img_bytes, latitude=None, longitude=None):
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
     img_saved += 1
+    filename = f"image_{timestamp}_{img_saved:04d}.jpg"
 
-    filename = os.path.join(
-        SAVE_DIR,
-        f"image_{timestamp}_{img_saved:04d}.jpg"
-    )
+    log(f"[DB] Persisting image {filename} to database")
 
-    with open(filename, "wb") as f:
-        f.write(img_bytes)
-
-    log(
-        f"[SAVE] -> {filename} "
-        f"({len(img_bytes)} bytes)"
-    )
-
-    if latitude is not None and longitude is not None:
-        sidecar = os.path.splitext(filename)[0] + ".json"
+    if _DB_IMPORT_OK:
         try:
-            with open(sidecar, "w", encoding="utf-8") as fh:
-                json.dump(
-                    {"latitude": latitude, "longitude": longitude},
-                    fh,
-                    indent=2,
-                )
-            log(f"[GPS ] Sidecar written: {sidecar}")
-        except OSError as e:
-            log(f"[WARN] Failed to write GPS sidecar: {e}")
+            insert_received_image(
+                filename=filename,
+                source="serial",
+                path=None,
+                data=img_bytes,
+                latitude=latitude or 0.0,
+                longitude=longitude or 0.0,
+            )
+            log("[DB] Image saved to database")
+        except Exception as db_err:
+            log(f"[WARN] Failed to save to DB: {db_err}")
+            return
 
     if len(img_bytes) > max_image_size:
         max_image_size = len(img_bytes)

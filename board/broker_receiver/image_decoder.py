@@ -34,6 +34,22 @@ from pathlib import Path
 from config import CRYPTO_CONFIG_PATH, DECRYPT_MODE, MIN_CHUNK_BODY
 
 # ---------------------------------------------------------------------------
+# DB support — save received images to the DB instead of filesystem
+# ---------------------------------------------------------------------------
+_DB_IMPORT_OK = False
+_DB_IMPORT_ERR = ""
+try:
+    _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+    _DB_PACKAGE_ROOT = _REPO_ROOT / "ai" / "face_dist_obj_demo_app"
+    if str(_DB_PACKAGE_ROOT) not in sys.path:
+        sys.path.insert(0, str(_DB_PACKAGE_ROOT))
+    from db.db import insert_received_image, insert_result_log
+    _DB_IMPORT_OK = True
+except Exception as _e:
+    _DB_IMPORT_OK = False
+    _DB_IMPORT_ERR = str(_e)
+
+# ---------------------------------------------------------------------------
 # Reuse the shared crypto package (single crypto code path). image_crypto lives
 # in the sibling board/ directory, so add it to sys.path once.
 # ---------------------------------------------------------------------------
@@ -75,9 +91,8 @@ class ImageAssembler:
     exactly like board/Image_decoder_with_GPS.py, but fed from an MQTT broker.
     """
 
-    def __init__(self, save_dir, decrypt_mode: str = DECRYPT_MODE) -> None:
-        self.save_dir = Path(save_dir)
-        self.save_dir.mkdir(parents=True, exist_ok=True)
+    def __init__(self, save_dir: str | None = None, decrypt_mode: str = DECRYPT_MODE) -> None:
+        self.save_dir = None
         self.decrypt_mode = decrypt_mode
 
         # --- v1 plaintext assembly state ---
@@ -378,24 +393,30 @@ class ImageAssembler:
 
         return self._save_image(jpeg_data, latitude, longitude)
 
-    def _save_image(self, img_bytes: bytes, latitude=None, longitude=None) -> Path:
+    def _save_image(self, img_bytes: bytes, latitude=None, longitude=None) -> Path | None:
         self.img_saved += 1
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        filename = self.save_dir / f"image_{timestamp}_{self.img_saved:04d}.jpg"
-        filename.write_bytes(img_bytes)
-        self.last_saved_path = filename.resolve()
-        log(f"[SAVE] -> {self.last_saved_path} ({len(img_bytes)} bytes)")
+        filename = f"image_{timestamp}_{self.img_saved:04d}.jpg"
+        self.last_saved_path = None
+        log(f"[DB] Persisting image {filename} to database")
 
-        if latitude is not None and longitude is not None:
-            sidecar = filename.with_suffix(".json")
+        if _DB_IMPORT_OK:
             try:
-                sidecar.write_text(
-                    json.dumps({"latitude": latitude, "longitude": longitude}, indent=2),
-                    encoding="utf-8",
+                insert_received_image(
+                    filename=filename,
+                    source="mqtt",
+                    path=None,
+                    data=img_bytes,
+                    latitude=latitude or 0.0,
+                    longitude=longitude or 0.0,
                 )
-                log(f"[GPS ] Sidecar written: {sidecar.resolve()}")
-            except OSError as exc:
-                log(f"[WARN] Failed to write GPS sidecar: {exc}")
+                log("[DB] Image saved to database")
+            except Exception as db_err:
+                log(f"[WARN] Failed to save to DB: {db_err}")
+                return None
+        else:
+            log("[WARN] DB import unavailable; image was not persisted")
+            return None
 
         if len(img_bytes) > self.max_image_size:
             self.max_image_size = len(img_bytes)
@@ -404,4 +425,4 @@ class ImageAssembler:
             f"Aborted={self.img_aborted} "
             f"MaxImage={self.max_image_size} bytes"
         )
-        return self.last_saved_path
+        return None

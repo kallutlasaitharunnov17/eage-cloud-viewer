@@ -18,7 +18,7 @@ Usage:
   python mqtt_image_receiver.py --topic image/data --decrypt-mode auto
 
 Reconstructed images (and GPS .json sidecars) are saved under:
-  board/broker_receiver/received_images/
+  ai/received_images/
 """
 
 from __future__ import annotations
@@ -34,7 +34,6 @@ import paho.mqtt.client as mqtt
 import config
 from config import (
     DECRYPT_MODE,
-    DEFAULT_OUTPUT_DIR,
     MQTT_BROKER_HOST,
     MQTT_BROKER_PORT,
     MQTT_KEEPALIVE_S,
@@ -47,7 +46,7 @@ from image_decoder import ImageAssembler, log
 class HiveMQImageReceiver:
     def __init__(
         self,
-        output_dir: Path,
+        output_dir: Path | None,
         topic: str,
         qos: int,
         decrypt_mode: str,
@@ -104,7 +103,10 @@ class HiveMQImageReceiver:
             )
             log("[MQTT] TLS enabled")
 
-        log(f"[INIT] Output directory: {self.assembler.save_dir.resolve()}")
+        if self.assembler.save_dir is not None:
+            log(f"[INIT] Output directory: {self.assembler.save_dir.resolve()}")
+        else:
+            log("[INIT] Output storage: database only")
         log(f"[INIT] Client ID: {client_id}")
         log(f"[INIT] Decrypt mode: {self.assembler.decrypt_mode}")
         log(f"[INIT] Waiting for image chunks on '{self.topic}' ...")
@@ -120,8 +122,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--output-dir",
         type=Path,
-        default=DEFAULT_OUTPUT_DIR,
-        help=f"Directory for reconstructed JPEGs (default: {DEFAULT_OUTPUT_DIR})",
+        default=None,
+        help=f"Directory for reconstructed JPEGs (default: {Path('ai') / 'received_images'})",
     )
     parser.add_argument(
         "--topic",
@@ -147,7 +149,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main() -> int:
     args = build_parser().parse_args()
     receiver = HiveMQImageReceiver(
-        output_dir=args.output_dir,
+        output_dir=None,
         topic=args.topic,
         qos=args.qos,
         decrypt_mode=args.decrypt_mode,
