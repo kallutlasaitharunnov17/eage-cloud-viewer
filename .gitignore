@@ -1,12 +1,13 @@
-# Eclipse / STM32CubeIDE workspace metadata
+# Metadata
 .metadata/
+**/.metadata/
 .kilo/
-ai/received_images/
-ai/failed_images/
 
-# Build output
-Debug/
-
-# Python cache
-__pycache__/
+# Python Cache
+**/__pycache__/
 *.pyc
+
+# Results directories anywhere in the repository
+**/results/
+**/images/
+**/vision2.db

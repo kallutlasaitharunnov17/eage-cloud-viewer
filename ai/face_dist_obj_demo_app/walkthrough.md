@@ -15,15 +15,20 @@ graph TD
     D(streamlit run app.py) -->|Scans| C
     D -->|Inserts Unprocessed| E[(vision2.db SQLite Database)]
     D -->|Executes CV Pipeline| F[Computer Vision Engines]
-    F -->|1. Face Recognition| G[face_results]
-    F -->|2. Pose Distance| H[pose_results]
-    F -->|3. Object Detection| I[object_results]
-    G & H & I -->|Saves annotated images| J[results/ Folder]
-    G & H & I -->|Logs Metadata| E
+
+    G[HiveMQ Broker / MQTT Topic] -->|Raw Chunk Bytes| H(mqtt_image_receiver.py)
+    H -->|Reassembles & Decrypts| E
+
+    F -->|1. Face Recognition| G1[face_results]
+    F -->|2. Pose Distance| H1[pose_results]
+    F -->|3. Object Detection| I1[object_results]
+    G1 & H1 & I1 -->|Saves annotated images| J[results/ Folder]
+    G1 & H1 & I1 -->|Logs Metadata| E
 ```
 
-1. **Image Acquisition (`Image_decoder_with_GPS.py`)**: Runs in the workspace root, reads byte stream from a serial port (UART), extracts complete JPEG frames, sanitizes stream noise/overlap, and saves them to the root `Images/` folder.
-2. **Vision Dashboard (`face_dist_obj_demo_app/app.py`)**: A Streamlit dashboard that monitors `../Images/` for new frames, inserts them into an SQLite database (`vision2.db`), and passes them through face, pose, and object pipelines, storing predictions/annotated images in SQLite and the `results/` folder.
+1. **Image Acquisition via Serial** (`Image_decoder_with_GPS.py`): Runs in the workspace root, reads byte stream from a serial port (UART), extracts complete JPEG frames, sanitizes stream noise/overlap, and saves them to the root `Images/` folder.
+2. **Image Acquisition via MQTT Broker** (`board/broker_receiver/mqtt_image_receiver.py`): Connects directly to the HiveMQ broker, subscribes to the `image/data` topic, reassembles incoming chunk streams, decrypts V2 envelopes transparently, and inserts reconstructed JPEGs into `vision2.db`. No intermediate `Images/` folder, no Streamlit side-effects, and no YOLO model downloads triggered.
+3. **Vision Dashboard** (`face_dist_obj_demo_app/app.py`): A Streamlit dashboard that monitors `../Images/` for new frames (serial path only), inserts them into an SQLite database (`vision2.db`), and passes them through face, pose, and object pipelines, storing predictions/annotated images in SQLite and the `results/` folder.
 
 ---
 
@@ -35,23 +40,35 @@ eAge_AI_Applications/
 ├── receive_image.py            # Serial receiver script (runs in root)
 ├── Images/                     # Incoming raw images folder (created dynamically)
 │
-└── face_dist_obj_demo_app/     # Main processing application folder
-    ├── app.py                  # Streamlit dashboard & pipeline orchestrator
-    ├── requirements.txt        # Application package dependencies
-    ├── reset_db.py             # Helper to clear/initialize SQLite database tables
-    ├── serial_camera.py        # Alternative receiver script
-    ├── vision2.db              # Active SQLite database
-    ├── db/                     # DB utilities package
-    │   └── db.py               # Database schemas & operations
-    ├── pipelines/              # ML inference modules
-    │   ├── face_recognition.py # MTCNN/FaceNet pipeline
-    │   ├── pose_distance.py    # MediaPipe pose estimation & depth modeling
-    │   └── object_detection.py # YOLO-based object detection engine
-    ├── models/                 # Model files and weights storage
-    └── results/                # Outputs containing annotated images
-        ├── face/               # Recognized face images
-        ├── distance/           # Pose distance marked images
-        └── object/             # Object detection labeled images
+├── board/                      # Hardware decoder & receiver modules
+│   ├── Image_decoder_with_GPS.py   # Serial UART ingestion + DB storage
+│   └── broker_receiver/              # Direct MQTT broker receiver
+│       ├── mqtt_image_receiver.py  # MQTT client → DB (pipeline-free)
+│       ├── image_decoder.py         # Shared ImageAssembler (V1/V2, crypto, DB)
+│       ├── config.py                # Broker/crypto configuration
+│       └── image_crypto/            # Shared encryption package
+│           ├── envelope.py
+│           ├── codec.py
+│           ├── keystore.py
+│           └── config.py
+│
+├── face_dist_obj_demo_app/     # Main processing application folder
+│   ├── app.py                  # Streamlit dashboard & pipeline orchestrator
+│   ├── requirements.txt        # Application package dependencies
+│   ├── reset_db.py             # Helper to clear/initialize SQLite database tables
+│   ├── serial_camera.py        # Alternative receiver script
+│   ├── vision2.db              # Active SQLite database
+│   ├── db/                     # DB utilities package
+│   │   └── db.py               # Database schemas & operations
+│   ├── pipelines/              # ML inference modules
+│   │   ├── face_recognition.py # MTCNN/FaceNet pipeline
+│   │   ├── pose_distance.py    # MediaPipe pose estimation & depth modeling
+│   │   └── object_detection.py # YOLO-based object detection engine
+│   ├── models/                 # Model files and weights storage
+│   └── results/                # Outputs containing annotated images
+│       ├── face/               # Recognized face images
+│       ├── distance/           # Pose distance marked images
+│       └── object/             # Object detection labeled images
 ```
 
 ---
@@ -98,9 +115,27 @@ This script receives images from your serial camera and writes them to the centr
 
 ---
 
-### Step 2: Start the Vision Dashboard (`app.py`)
+### Step 2: Launch MQTT Broker Receiver (Alternative to Serial)
 
-The Streamlit dashboard scans the incoming directory, processes the images, displays the pipeline steps, and updates the local database.
+Run this instead of `receive_image.py` if you want to ingest images directly from the HiveMQ broker — no serial modem or GPIO UART required. Images are reassembled, decrypted, and stored straight into `vision2.db`. It does **not** trigger Streamlit, model loading, or any pipeline activation.
+
+```bash
+# Run from the repository root
+cd board/broker_receiver
+python mqtt_image_receiver.py
+```
+
+**Expected Behavior**:
+   - The terminal confirms connection to the HiveMQ broker.
+   - Incoming `image/data` topic messages are subscribed to and processed chunk by chunk.
+   - V2 encrypted envelopes are transparently decrypted before DB insertion.
+   - Reconstructed JPEGs and GPS metadata land directly in `ai/vision2.db`.
+
+---
+
+### Step 3: Launch Streamlit Vision Dashboard
+
+Open a new terminal window, navigate to the app folder, and start the dashboard:
 
 1. Open a new terminal window.
 2. Navigate to the app folder:
@@ -138,122 +173,3 @@ python reset_db.py
 This clears the metadata tables in `vision2.db` but does **not** delete the raw image files in `Images/` or processed images inside `results/`.
 
 ---
-
-## 🐳 Running with Docker
-
-You can build and run the vision dashboard inside a Docker container. This isolates all ML packages and dependencies (like PyTorch, MediaPipe, InsightFace, YOLO) from your local system.
-
-### 📋 Prerequisites
-
-1. **Install Docker Desktop**: If you haven't already, install Docker Desktop on your system.
-2. **Start Docker Desktop**: Open the **Docker Desktop** application and make sure the engine is fully running (the status indicator in the bottom-left should be green).
-   > [!WARNING]
-   > If Docker Desktop is not running, you will get the following connection error when running any docker command:
-   > `error during connect: ... open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.`
-
-### 1. Build the Docker Image
-
-1. Open your terminal/cmd.
-2. Navigate to the `face_dist_obj_demo_app` folder (where the `Dockerfile` is located):
-   ```bash
-   cd face_dist_obj_demo_app
-   ```
-3. Run the build command (be sure to include the trailing dot `.` which represents the current directory):
-   ```bash
-   docker build -t vision-dashboard:latest .
-   ```
-
-> [!NOTE]
-> The build process installs all C++ dependencies and pre-downloads the InsightFace model weights (`buffalo_l`) so they don't block or lag on the first execution. This might take a few minutes depending on your internet connection.
-
-### 2. Run the Container
-
-Since the Streamlit application needs to monitor the `Images/` folder for new inputs and output results, you should mount volumes from your host machine to the container so that:
-- Images added by `receive_image.py` on the host are visible inside the container.
-- Processing results (face, distance, objects) are written back to your host filesystem.
-- Database records (`vision2.db`) persist across runs.
-
-Run the container using the appropriate command below depending on your shell. These commands assume you are running them from inside the `face_dist_obj_demo_app` directory:
-
-#### 💻 Windows Command Prompt (cmd.exe):
-```cmd
-docker run -d ^
-  -p 8501:8501 ^
-  -v "%cd%\..\Images:/app/Images" ^
-  -v "%cd%\results:/app/results" ^
-  -v "%cd%\vision2.db:/app/vision2.db" ^
-  --name vision-dashboard-app ^
-  vision-dashboard:latest
-```
-
-#### 🟦 Windows PowerShell:
-```powershell
-docker run -d `
-  -p 8501:8501 `
-  -v "${PWD}/../Images:/app/Images" `
-  -v "${PWD}/results:/app/results" `
-  -v "${PWD}/vision2.db:/app/vision2.db" `
-  --name vision-dashboard-app `
-  vision-dashboard:latest
-```
-
-#### 🐧 Linux / macOS:
-```bash
-docker run -d \
-  -p 8501:8501 \
-  -v "$(pwd)/../Images:/app/Images" \
-  -v "$(pwd)/results:/app/results" \
-  -v "$(pwd)/vision2.db:/app/vision2.db" \
-  --name vision-dashboard-app \
-  vision-dashboard:latest
-```
-
-### 3. Access the Dashboard
-
-Once started, open your browser and navigate to:
-[http://localhost:8501](http://localhost:8501)
-
----
-
-## ⚡ One-Click Startup (Using Batch File)
-
-To make it easier to run the application on other Windows systems, a batch script `run_app.bat` has been provided in the `face_dist_obj_demo_app` directory.
-
-This script automatically:
-1. Verifies if **Python** is installed on the host system.
-2. Creates an isolated Python virtual environment (`.venv`) if one does not already exist.
-3. Activates the virtual environment.
-4. Upgrades `pip` and installs/updates all required packages from `requirements.txt`.
-5. Starts the Streamlit dashboard (`app.py`).
-
-### How to use `run_app.bat`:
-1. Double-click the `run_app.bat` file in the `face_dist_obj_demo_app` folder, or run it from the command prompt:
-   ```cmd
-   run_app.bat
-   ```
-2. The launcher will set up everything and start the Streamlit server automatically. Your browser will open the application at `http://localhost:8501`.
-
----
-
-## 📷 Alternative Image Acquisition (Using `serial_camera.py`)
-
-If you want to receive images directly using the alternative receiver script `serial_camera.py` (which runs from inside the `face_dist_obj_demo_app` folder instead of the root `receive_image.py`), follow these steps:
-
-1. Open `face_dist_obj_demo_app/serial_camera.py` and verify or update the configuration details (starting at Line 7):
-   ```python
-   # CONFIG
-   PORT = "COM9"          # Port where your serial camera is connected (e.g. COM9)
-   BAUDRATE = 115200      # Baudrate matching your camera's transmission
-   IMAGE_DIR = "Images"   # Directory where images will be saved (relative to the script)
-   ```
-2. Activate your virtual environment and run the script inside the `face_dist_obj_demo_app` folder:
-   ```bash
-   # Make sure you are in the face_dist_obj_demo_app directory
-   cd face_dist_obj_demo_app
-   
-   # Run the receiver script
-   python serial_camera.py
-   ```
-3. **Expected Behavior**: The receiver script will open the serial port and listen for incoming JPEG frames. When a frame is received, it will validate it, trim any overlap/noise using the stream sanitizer, and save the frame to `face_dist_obj_demo_app/Images/image_YYYYMMDD_HHMMSS_XXXX.jpg`.
-4. The Streamlit dashboard (`app.py`) will automatically scan this folder and process the incoming images in real-time.
-

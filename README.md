@@ -10,53 +10,53 @@ An end-to-end IoT, embedded hardware, and AI-driven surveillance defence system.
                                       SYSTEM DATA PIPELINE
                                       --------------------
 
-   +-----------------------+
-   |  Hikvision IP Camera  |
-   +-----------------------+
-               | Ethernet (HTTP JPEG Snapshots)
-               v
-   +-----------------------+
-   |  Transmitter PL Board |  <-- Embedded STM32 (Packets: Length + CRC32 + GPS Lat/Long Header)
-   +-----------------------+
-               | GSM Cellular Network / MQTT Broker
-               v
-   +-----------------------+
-   |   Receiver PL Board   |  <-- Embedded STM32 (Subscribe MQTT -> USB UART Streaming)
-   +-----------------------+
-               | USB / UART Serial (COM11 @ 115200 baud)
-               v
-   +-------------------------------------------------------------------+
-   |             Serial Ingestion & Telemetry Decoder                  |
-   |                  (Image_decoder_with_GPS.py)                      |
-   +-------------------------------------------------------------------+
-       |                                                   |
-       v (Reconstructed JPEG)                              v (Sidecar Telemetry JSON)
-   received_images/image_YYYYMMDD.jpg                  received_images/image_YYYYMMDD.json
-       |                                                   |
-       +-------------------------+-------------------------+
-                                 |
-                                 v
-   +-------------------------------------------------------------------+
-   |             Vision Dashboard & AI Processing App                  |
-   |                   (face_dist_obj_demo_app)                        |
-   +-------------------------------------------------------------------+
-                                 |
-       +-------------------------+-------------------------+-------------------------+
-       |                         |                         |                         |
-       v                         v                         v                         v
-+------------------+     +------------------+     +------------------+     +------------------+
-| 🧑 Face Recogn.  |     | 🧍 Pose Distance |     | 📦 RGB Detection |     | 🔥 Infrared Detect|
-| (InsightFace/    |     | (YOLOv8-Pose +   |     | (YOLOv12n /      |     | (Custom YOLO     |
-|  FAISS Vector)   |     |  Focal Geometry) |     |  YOLOv8 COCO)    |     |  best.pt Model)  |
-+------------------+     +------------------+     +------------------+     +------------------+
-       |                         |                         |                         |
-       +-------------------------+-------------------------+-------------------------+
-                                 |
-                                 v
-   +-------------------------------------------------------------------+
-   |                    Relational SQLite Database                     |
-   |                           (vision2.db)                            |
-   +-------------------------------------------------------------------+
+    +-----------------------+
+    |  Hikvision IP Camera  |
+    +-----------------------+
+                | Ethernet (HTTP JPEG Snapshots)
+                v
+    +-----------------------+
+    |  Transmitter PL Board |  <-- Embedded STM32 (Packets: Length + CRC32 + GPS Lat/Long Header)
+    +-----------------------+
+                | GSM Cellular Network / MQTT Broker
+                v
+    +-----------------------+
+    |   Receiver PL Board   |  <-- Embedded STM32 (Subscribe MQTT -> USB UART Streaming)
+    +-----------------------+
+                | USB / UART Serial (COM11 @ 115200 baud)
+                v
+    +-------------------------------------------------------------------+
+    |             Serial Ingestion & Telemetry Decoder                  |
+    |                  (Image_decoder_with_GPS.py)                      |
+    +-------------------------------------------------------------------+
+        |                                                   |
+        v (Reconstructed JPEG)                              v (Sidecar Telemetry JSON)
+    received_images/image_YYYYMMDD.jpg                  received_images/image_YYYYMMDD.json
+        |                                                   |
+        +-------------------------+-------------------------+
+                                  |
+                                  v
+    +-------------------------------------------------------------------+
+    |             Vision Dashboard & AI Processing App                  |
+    |                   (face_dist_obj_demo_app)                        |
+    +-------------------------------------------------------------------+
+                                  |
+        +-------------------------+-------------------------+-------------------------+
+        |                         |                         |                         |
+        v                         v                         v                         v
+ +------------------+     +------------------+     +------------------+     +------------------+
+ | 🧑 Face Recogn.  |     | 🧍 Pose Distance |     | 📦 RGB Detection |     | 🔥 Infrared Detect|
+ | (InsightFace/    |     | (YOLOv8-Pose +   |     | (YOLOv12n /      |     | (Custom YOLO     |
+ |  FAISS Vector)   |     |  Focal Geometry) |     |  YOLOv8 COCO)    |     |  best.pt Model)  |
+ +------------------+     +------------------+     +------------------+     +------------------+
+        |                         |                         |                         |
+        +-------------------------+-------------------------+-------------------------+
+                                  |
+                                  v
+    +-------------------------------------------------------------------+
+    |                    Relational SQLite Database                     |
+    |                           (vision2.db)                            |
+    +-------------------------------------------------------------------+
 ```
 
 ---
@@ -71,14 +71,26 @@ The embedded hardware stack handles image retrieval from field cameras, binary e
 
 ---
 
-## 🛰️ Part 2: Serial Decoder & Ingestion (`Image_decoder_with_GPS.py`)
+## 📡 Part 2: Image Decoder & Ingestion (`board/`)
 
-The python decoder script runs on the host PC, ingesting raw serial bytes from the Receiver PL Board:
+The host-side decoder runs on the PC ingesting image chunks from the field hardware via two alternative paths:
 
-* **Serial Monitor**: Listens on UART interface (`COM11` at 115200 baud) for AT command markers (`+QMTRECV`).
+### 2a — Serial Path (`Image_decoder_with_GPS.py`)
+
+Listens on UART interface (`COM6` at 115200 baud) for AT command markers (`+QMTRECV`):
+
 * **Header Telemetry Extraction**: Unpacks 27-byte Chunk 1 header containing total image size, CRC32 checksum, GPS Latitude, and GPS Longitude.
 * **Cryptographic Decryption (`image_crypto/`)**: Transparently decrypts encrypted payload envelopes using AES keystores prior to frame reassembly.
-* **CRC Verification & Output**: Verifies reconstructed frame CRC32 against header checksum, saves full-resolution JPEG frames to `received_images/`, and writes sidecar GPS telemetry `.json` files.
+* **CRC Verification & Output**: Verifies reconstructed frame CRC32 against header checksum, saves full-resolution JPEG frames to the database (`ai/vision2.db`), and writes sidecar GPS telemetry metadata alongside.
+
+### 2b — MQTT Broker Path (`board/broker_receiver/`)
+
+Connects directly to the HiveMQ broker, bypassing the serial/GSM hop entirely:
+
+* **`mqtt_image_receiver.py`**: Uses `paho-mqtt` to subscribe directly to the `image/data` topic on the HiveMQ broker. Each incoming MQTT message is exactly one raw chunk body (no `+QMTRECV` framing required — that framing only exists on the serial modem path).
+* **`image_decoder.py`**: Shared `ImageAssembler` class that handles the same V1/V2 assembly, AES-256-GCM / ChaCha20-Poly1305 decryption, CRC verification, and database persistence — the exact same code path as the serial decoder, fed from a different source.
+* **Pipeline-free by design**: No `image_crypto` side-loads that trigger model downloads, no YOLO/Streamlit activation, no reference image management. Pure reception, reassembly, decryption, and database storage.
+* **DB Persistence**: All reconstructed images are saved directly to `ai/vision2.db` via `db.db.insert_received_image()`.
 
 ---
 
@@ -117,7 +129,7 @@ Stores structured detection outputs and location telemetry across tables:
 
 ### 1. Install Dependencies
 ```bash
-cd face_dist_obj_demo_app
+cd ai/face_dist_obj_demo_app
 pip install -r requirements.txt
 ```
 
@@ -130,10 +142,19 @@ python reset_db.py
 ### 3. Launch Serial Ingestion & Telemetry Receiver
 Run from the repository root (ensure `PORT` in `Image_decoder_with_GPS.py` matches your COM port):
 ```bash
+cd board
 python Image_decoder_with_GPS.py
 ```
 
-### 4. Launch Streamlit Vision Dashboard
+### 4. Launch MQTT - reception directly from broker 
+Run from the repository root 
+```bash
+cd board/brocker_receiver
+python mqtt_image_receiver.py
+```
+This connects directly to the HiveMQ broker, subscribes to the `image/data` topic, reassembles incoming image chunks, decrypts V2 envelopes transparently, and stores the reconstructed JPEGs + GPS metadata into `ai/vision2.db`. No serial modem, no GSM link, and no model downloads required.
+
+### 5. Launch Streamlit Vision Dashboard
 From the `face_dist_obj_demo_app` directory:
 ```bash
 streamlit run app.py
