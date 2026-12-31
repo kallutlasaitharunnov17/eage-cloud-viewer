@@ -1,96 +1,3 @@
-# # import streamlit as st
-
-# # st.set_page_config(
-# #     page_title="EAGE Dashboard",
-# #     layout="wide"
-# # )
-
-# # st.title("EAGE Remote Monitoring Dashboard")
-
-# # st.success("Cloud deployment is working!")
-
-# # st.info("Waiting for image data from the receiver.")
-
-
-
-
-# import hmac
-# import streamlit as st
-# from supabase import create_client
-
-# st.set_page_config(
-#     page_title="EAGE Dashboard",
-#     layout="wide"
-# )
-
-
-# # Initialize login session
-# if "authenticated" not in st.session_state:
-#     st.session_state.authenticated = False
-
-
-# # Login screen
-# if not st.session_state.authenticated:
-
-#     st.title("EAGE Login")
-
-#     with st.form("login_form"):
-
-#         username = st.text_input("Username")
-#         password = st.text_input("Password", type="password")
-
-#         login = st.form_submit_button(
-#             "Login",
-#             use_container_width=True
-#         )
-
-#         if login:
-
-#             valid_username = hmac.compare_digest(
-#                 username.encode(),
-#                 st.secrets["auth"]["username"].encode()
-#             )
-
-#             valid_password = hmac.compare_digest(
-#                 password.encode(),
-#                 st.secrets["auth"]["password"].encode()
-#             )
-
-#             if valid_username and valid_password:
-
-#                 st.session_state.authenticated = True
-#                 st.rerun()
-
-#             else:
-#                 st.error("Invalid username or password")
-
-#     st.stop()
-
-
-# # Dashboard after successful login
-# st.title("EAGE Remote Monitoring Dashboard")
-
-# if st.sidebar.button("Logout"):
-
-#     st.session_state.authenticated = False
-#     st.rerun()
-
-# st.success("Login successful!")
-
-# st.info("Waiting for image data from the receiver.")
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 import hmac
 import streamlit as st
@@ -158,14 +65,7 @@ if not st.session_state.authenticated:
 
             else:
 
-                 st.error("Database connection failed.")
-
-    st.write("Error Type:", type(e).__name__)
-
-    st.write(
-        "Error Code:",
-        getattr(e, "code", "Not available")
-    )
+                st.error("Invalid username or password")
 
     st.stop()
 
@@ -200,33 +100,100 @@ st.subheader("Cloud Database Records")
 
 
 # ==================================================
-# SUPABASE DATABASE CONNECTION
+# STEP 1: CHECK SUPABASE CONFIGURATION
 # ==================================================
 
 try:
 
-    # Initialize Supabase client
+    config = st.secrets["supabase"]
+
+    supabase_url = config["url"]
+
+    supabase_key = config["key"]
+
+    supabase_email = config["email"]
+
+    supabase_password = config["password"]
+
+    st.success("Step 1: Supabase configuration loaded")
+
+except Exception as e:
+
+    st.error("Step 1 Failed: Check Streamlit Secrets")
+
+    st.write("Error Type:", type(e).__name__)
+
+    st.stop()
+
+
+# ==================================================
+# STEP 2: INITIALIZE SUPABASE CLIENT
+# ==================================================
+
+try:
+
     supabase = create_client(
-        st.secrets["supabase"]["url"],
-        st.secrets["supabase"]["key"]
+        supabase_url,
+        supabase_key
     )
 
-    # Authenticate database user
-    supabase.auth.sign_in_with_password({
+    st.success("Step 2: Supabase client initialized")
 
-        "email": st.secrets["supabase"]["email"],
+except Exception as e:
 
-        "password": st.secrets["supabase"]["password"]
+    st.error("Step 2 Failed: Client initialization")
+
+    st.write("Error Type:", type(e).__name__)
+
+    st.write(
+        "Error Code:",
+        getattr(e, "code", "Not available")
+    )
+
+    st.stop()
+
+
+# ==================================================
+# STEP 3: AUTHENTICATE SUPABASE USER
+# ==================================================
+
+try:
+
+    auth_response = supabase.auth.sign_in_with_password({
+
+        "email": supabase_email,
+
+        "password": supabase_password
 
     })
 
-    # Database connection status
-    st.success("Cloud database connected successfully!")
+    if auth_response.session is None:
+
+        st.error("No Supabase authentication session")
+
+        st.stop()
+
+    st.success("Step 3: Supabase authentication successful")
+
+except Exception as e:
+
+    st.error("Step 3 Failed: Supabase authentication")
+
+    st.write("Error Type:", type(e).__name__)
+
+    st.write(
+        "Error Code:",
+        getattr(e, "code", "Not available")
+    )
+
+    st.stop()
 
 
-    # ==============================================
-    # FETCH IMAGE RECORDS
-    # ==============================================
+# ==================================================
+# STEP 4: FETCH DATABASE RECORDS
+# ==================================================
+
+try:
 
     response = (
 
@@ -244,103 +211,105 @@ try:
 
     records = response.data
 
+    st.success("Step 4: Database records retrieved")
 
-    # ==============================================
-    # DASHBOARD METRICS
-    # ==============================================
+except Exception as e:
 
-    col1, col2, col3 = st.columns(3)
+    st.error("Step 4 Failed: Database query")
 
-    with col1:
+    st.write("Error Type:", type(e).__name__)
 
-        st.metric(
-            "Records Retrieved",
-            len(records)
-        )
-
-    with col2:
-
-        st.metric(
-            "Database Status",
-            "Connected"
-        )
-
-    with col3:
-
-        st.metric(
-            "Receiver Status",
-            "Not Connected"
-        )
-
-
-    # ==============================================
-    # DISPLAY DATABASE RECORDS
-    # ==============================================
-
-    st.divider()
-
-    st.subheader("Received Image Records")
-
-    if records:
-
-        st.dataframe(
-            records,
-            use_container_width=True,
-            hide_index=True
-        )
-
-        # Display latest database record
-        latest = records[0]
-
-        st.subheader("Latest Image Information")
-
-        st.write(
-            "Filename:",
-            latest.get("filename", "N/A")
-        )
-
-        st.write(
-            "Source:",
-            latest.get("source", "N/A")
-        )
-
-        st.write(
-            "Received Time:",
-            latest.get("received_at", "N/A")
-        )
-
-        st.write(
-            "Image Size:",
-            latest.get("image_size", 0),
-            "bytes"
-        )
-
-        st.write(
-            "Status:",
-            latest.get("status", "N/A")
-        )
-
-    else:
-
-        st.info("No image records available.")
-
-
-    # ==============================================
-    # MANUAL REFRESH
-    # ==============================================
-
-    if st.button("Refresh Dashboard"):
-
-        st.rerun()
-
-
-# ==================================================
-# ERROR HANDLING
-# ==================================================
-
-except Exception:
-
-    st.error(
-        "Database connection failed. "
-        "Check credentials and access permissions."
+    st.write(
+        "Error Code:",
+        getattr(e, "code", "Not available")
     )
+
+    st.stop()
+
+
+# ==================================================
+# DASHBOARD METRICS
+# ==================================================
+
+st.divider()
+
+col1, col2, col3 = st.columns(3)
+
+with col1:
+
+    st.metric(
+        "Records Retrieved",
+        len(records)
+    )
+
+with col2:
+
+    st.metric(
+        "Database Status",
+        "Connected"
+    )
+
+with col3:
+
+    st.metric(
+        "Receiver Status",
+        "Not Connected"
+    )
+
+
+# ==================================================
+# DISPLAY RECORDS
+# ==================================================
+
+st.subheader("Received Image Records")
+
+if records:
+
+    st.dataframe(
+        records,
+        use_container_width=True,
+        hide_index=True
+    )
+
+    latest = records[0]
+
+    st.subheader("Latest Image Information")
+
+    st.write(
+        "Filename:",
+        latest.get("filename", "N/A")
+    )
+
+    st.write(
+        "Source:",
+        latest.get("source", "N/A")
+    )
+
+    st.write(
+        "Received Time:",
+        latest.get("received_at", "N/A")
+    )
+
+    st.write(
+        "Image Size:",
+        latest.get("image_size", 0),
+        "bytes"
+    )
+
+    st.write(
+        "Status:",
+        latest.get("status", "N/A")
+    )
+
+else:
+
+    st.info("No image records available.")
+
+
+# ==================================================
+# REFRESH DASHBOARD
+# ==================================================
+
+if st.button("Refresh Dashboard"):
+
+    st.rerun()
