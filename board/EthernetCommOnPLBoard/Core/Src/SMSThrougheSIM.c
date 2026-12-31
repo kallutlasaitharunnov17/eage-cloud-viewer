@@ -138,14 +138,14 @@ bool receive_response_wait_for(const char *expected, char *out_buf, uint16_t buf
         }
 
         tickend = HAL_GetTick();
-		if(tickend > tickstart)
+		if(tickend >= tickstart)
 		{
 			// optional: reset tickstart only if you want inactivity timeout
-			diff = tickend-tickstart;
+			diff = tickend - tickstart;
 		}
 		else
 		{
-			diff = 2^32 - tickstart + tickend;
+			diff = (UINT32_MAX - tickstart) + tickend + 1u;
 		}
     }
 
@@ -283,7 +283,7 @@ char *my_strstr(const char *haystack, const char *needle)
 
 void send_sms(const char *phone_number, const char *message)
 {
-    char response[RX_BUFFER_SIZE];
+    // Uses global DMA response buffer (do not shadow with uninitialized local array)
 
     // Step 1: Check communication
     send_at_command("AT\r\n");

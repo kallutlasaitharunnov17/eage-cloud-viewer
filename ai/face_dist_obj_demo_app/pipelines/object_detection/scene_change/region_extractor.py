@@ -53,9 +53,9 @@ class RegionExtractor:
         self.cfg = extractor_config or config.get_section('region_extraction')
         self.min_area = self.cfg.get('min_area', 500)
         self.max_area = self.cfg.get('max_area', 500000)
-        self.expand_pixels = self.cfg.get('expand_pixels', 10)
+        self.expand_pixels = self.cfg.get('padding', self.cfg.get('expand_pixels', 10))
         self.merge_overlapping = self.cfg.get('merge_overlapping', True)
-        self.iou_threshold = self.cfg.get('iou_threshold', 0.3)
+        self.iou_threshold = self.cfg.get('merge_iou_threshold', self.cfg.get('iou_threshold', 0.3))
 
     def extract(self, binary_mask: np.ndarray, 
                 change_score: Optional[np.ndarray] = None) -> List[ChangedRegion]:

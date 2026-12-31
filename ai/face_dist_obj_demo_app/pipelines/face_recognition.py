@@ -16,8 +16,9 @@ from db.db import get_connection
 
 
 # ------------------- Configuration ---------------------
+APP_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SIMILARITY_THRESHOLD = 0.6
-KNOWN_FACES_NPZ = 'models/face_embeddings.npz'  # Should contain 'embeddings' and 'names'
+KNOWN_FACES_NPZ = os.path.join(APP_ROOT, 'models', 'face_embeddings.npz')  # Should contain 'embeddings' and 'names'
 IMAGE_FOLDER = "input"
 processed_files = set()
 
@@ -50,13 +51,15 @@ def load_faiss_index(npz_path):
 
 # ------------------- Face Recognition ---------------------
 def recognize_face(embedding, index, names, threshold):
-    embedding = embedding.astype(np.float32)
-    faiss.normalize_L2(embedding.reshape(1, -1))
-    distances, indices = index.search(embedding.reshape(1, -1), 1)
-    similarity = distances[0][0]
-    best_match_idx = indices[0][0]
-    if similarity > threshold:
-        return names[best_match_idx], similarity
+    if len(names) == 0:
+        return "Unknown", 0.0
+    vec = np.ascontiguousarray(embedding, dtype=np.float32).reshape(1, -1)
+    faiss.normalize_L2(vec)
+    distances, indices = index.search(vec, 1)
+    similarity = float(distances[0][0])
+    best_match_idx = int(indices[0][0])
+    if best_match_idx >= 0 and similarity > threshold:
+        return str(names[best_match_idx]), similarity
     return "Unknown", similarity
 
 # ------------------- Load Models ---------------------
@@ -76,7 +79,7 @@ def recognize_faces_in_image(image_input):
     if isinstance(image_input, str):
         image = cv2.imread(image_input)
     else:
-        image = image_input
+        image = image_input.copy() if image_input is not None else None
 
     if image is None:
         logger.warning("Failed to load image")
@@ -112,7 +115,7 @@ def recognize_faces_in_image(image_input):
             "bbox": [x1, y1, x2, y2]
         })
 
-        label = f"{name} ({similarity:.2f})" if similarity else name
+        label = f"{name} ({similarity:.2f})" if similarity is not None else name
         cv2.rectangle(image, (x1, y1), (x2, y2), color, 2)
         cv2.putText(image, label, (x1, y1 - 10),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)

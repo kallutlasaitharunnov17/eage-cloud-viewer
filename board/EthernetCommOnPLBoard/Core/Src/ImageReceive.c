@@ -571,6 +571,7 @@ bool send_app_dummy_sub()
 	{
 		return false;  // transmission failed immediately
 	}
+	return true;
 }
 
 void receive_image(const char *mqtt_broker_hostname, const char *apn)

@@ -55,7 +55,7 @@ class DecisionEngine:
         self.yolo_confidence_threshold = self.cfg.get('yolo_confidence_threshold', 0.3)
         self.enable_unknown_structure = self.cfg.get('enable_unknown_structure', True)
         self.unknown_structure_threshold = self.cfg.get('unknown_structure_threshold', 0.05)
-        self.unknown_severity = self.cfg.get('unknown_severity', 'High')
+        self.unknown_severity = self.cfg.get('unknown_severity', self.cfg.get('unknown_structure_severity', 'High'))
         self.known_object_severity_map = self.cfg.get('known_object_severity', {
             'person': 'High',
             'vehicle': 'Medium',
@@ -100,12 +100,10 @@ class DecisionEngine:
         roi_ref = reference_image[y1:y2, x1:x2]
 
         if roi_current.size == 0 or roi_ref.size == 0:
-            return self._create_unknown_structure(region)
-
-        roi_current_rgb = cv2.cvtColor(roi_current, cv2.COLOR_BGR2RGB) if len(roi_current.shape) == 3 else roi_current
+            return self._create_unknown_structure(region, 0.0)
 
         try:
-            _, detections = run_object_detection(roi_current_rgb)
+            _, detections = run_object_detection(roi_current)
         except Exception:
             detections = []
 

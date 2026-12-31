@@ -7,13 +7,13 @@ from .decision_engine import DetectionResult, DetectionStatus
 class SceneChangeVisualizer:
     def __init__(self, vis_config: Optional[Dict[str, Any]] = None):
         self.cfg = vis_config or {}
-        self.known_color = self.cfg.get('known_color', (0, 255, 0))
-        self.unknown_color = self.cfg.get('unknown_color', (0, 0, 255))
+        self.known_color = tuple(self.cfg.get('known_color', self.cfg.get('known_object_color', (0, 255, 0))))
+        self.unknown_color = tuple(self.cfg.get('unknown_color', self.cfg.get('unknown_structure_color', (0, 0, 255))))
         self.change_mask_alpha = self.cfg.get('change_mask_alpha', 0.3)
-        self.text_scale = self.cfg.get('text_scale', 0.6)
-        self.text_thickness = self.cfg.get('text_thickness', 2)
+        self.text_scale = self.cfg.get('text_scale', self.cfg.get('font_scale', 0.6))
+        self.text_thickness = self.cfg.get('text_thickness', self.cfg.get('font_thickness', 2))
         self.box_thickness = self.cfg.get('box_thickness', 2)
-        self.show_change_mask = self.cfg.get('show_change_mask', True)
+        self.show_change_mask = self.cfg.get('show_change_mask', self.cfg.get('save_change_mask', True))
         self.show_confidence = self.cfg.get('show_confidence', True)
 
     def draw_results(self, current_image: np.ndarray,
@@ -83,7 +83,8 @@ class SceneChangeVisualizer:
         
         ref_resized = cv2.resize(reference, (w, h))
         cur_resized = cv2.resize(current, (w, h))
-        mask_resized = cv2.resize(change_mask.astype(np.uint8) * 255, (w, h))
+        mask_u8 = (change_mask > 0).astype(np.uint8) * 255
+        mask_resized = cv2.resize(mask_u8, (w, h))
         ann_resized = cv2.resize(annotated, (w, h))
 
         mask_colored = cv2.cvtColor(mask_resized, cv2.COLOR_GRAY2BGR)

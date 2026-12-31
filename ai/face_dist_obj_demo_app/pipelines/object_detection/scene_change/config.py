@@ -32,7 +32,8 @@ class SceneChangeConfig:
 
         if os.path.exists(config_path):
             with open(config_path, 'r', encoding='utf-8') as f:
-                self._config = json.load(f).get('scene_change', {})
+                raw = json.load(f)
+                self._config = raw.get('scene_change', raw)
         else:
             self._config = self._default_config()
             if os.path.dirname(config_path):
@@ -119,7 +120,7 @@ class SceneChangeConfig:
         if os.path.dirname(config_path):
             os.makedirs(os.path.dirname(config_path), exist_ok=True)
         with open(config_path, 'w', encoding='utf-8') as f:
-            json.dump(self._config, f, indent=2)
+            json.dump({'scene_change': self._config}, f, indent=2)
 
     def get_section(self, section: str) -> Dict[str, Any]:
         return self._config.get(section, {})

@@ -6,6 +6,7 @@ for the scene change detection system.
 """
 
 import argparse
+import copy
 import sys
 import os
 
@@ -17,7 +18,7 @@ import numpy as np
 from .alignment import align_images
 from .change_detector import detect_changes
 from .region_extractor import extract_regions
-from .decision_engine import analyze_scene_changes
+from .decision_engine import analyze_scene_changes, DetectionStatus
 from .visualization import visualize_scene_change
 from .config import config
 
@@ -61,7 +62,7 @@ def run_scene_change_detection(reference_path: str, current_path: str,
     report = {
         'reference_time': reference_time,
         'current_time': current_time,
-        'detected_changes': [r.to_dict() for r in results if r.status != r.status.NO_SCENE_CHANGE],
+        'detected_changes': [r.to_dict() for r in results if r.status != DetectionStatus.NO_SCENE_CHANGE],
         'total_changes': summary['total_changes'],
         'new_objects': summary['new_objects_count'],
         'unknown_structures': summary['unknown_structures_count'],
@@ -94,35 +95,41 @@ def detect_scene_changes(reference_image: np.ndarray, current_image: np.ndarray,
     
     This is the main entry point for the scene change detection pipeline.
     """
+    prev_config = None
     if config_override:
+        prev_config = copy.deepcopy(config._config)
         for key, value in config_override.items():
-            if hasattr(config, '_config') and key in config._config:
+            if hasattr(config, '_config') and key in config._config and isinstance(value, dict):
                 config._config[key].update(value)
-    
-    aligned_current, _ = align_images(reference_image, current_image, 
-                                       enabled=config.get('alignment.enabled', True))
-    change_mask, change_score = detect_changes(reference_image, aligned_current)
-    
-    from .noise_filter import filter_noise
-    change_mask = filter_noise(change_mask)
-    
-    regions = extract_regions(change_mask, change_score)
-    
-    from ..object_detector import run_object_detection_on_regions
-    region_dicts = [r.to_dict() for r in regions]
-    detections = run_object_detection_on_regions(aligned_current, region_dicts)
-    
-    for r_dict in region_dicts:
-        r_dict['detections'] = [d for d in detections if d.get('region_id') == r_dict.get('id')]
-    
-    results, summary = analyze_scene_changes(region_dicts, reference_image, aligned_current)
-    
-    annotated = visualize_scene_change(reference_image, aligned_current, change_mask, results, config.get_section('visualization'))
+
+    try:
+        aligned_current, _ = align_images(reference_image, current_image, 
+                                           enabled=config.get('alignment.enabled', True))
+        change_mask, change_score = detect_changes(reference_image, aligned_current)
+        
+        from .noise_filter import filter_noise
+        change_mask = filter_noise(change_mask)
+        
+        regions = extract_regions(change_mask, change_score)
+        
+        from ..object_detector import run_object_detection_on_regions
+        region_dicts = [r.to_dict() for r in regions]
+        detections = run_object_detection_on_regions(aligned_current, region_dicts)
+        
+        for r_dict in region_dicts:
+            r_dict['detections'] = [d for d in detections if d.get('region_id') == r_dict.get('id')]
+        
+        results, summary = analyze_scene_changes(region_dicts, reference_image, aligned_current)
+        
+        annotated = visualize_scene_change(reference_image, aligned_current, change_mask, results, config.get_section('visualization'))
+    finally:
+        if prev_config is not None:
+            config._config = prev_config
     
     report = {
         'reference_time': reference_time,
         'current_time': current_time,
-        'detected_changes': [r.to_dict() for r in results if r.status != r.status.NO_SCENE_CHANGE],
+        'detected_changes': [r.to_dict() for r in results if r.status != DetectionStatus.NO_SCENE_CHANGE],
         'total_changes': summary['total_changes'],
         'new_objects': summary['new_objects_count'],
         'unknown_structures': summary['unknown_structures_count'],

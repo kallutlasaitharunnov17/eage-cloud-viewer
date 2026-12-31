@@ -44,7 +44,8 @@ logger.addHandler(file_handler)
 logger.addHandler(console_handler)
 
 # ------------------- Load Model -------------------
-pose_model = YOLO("models/yolov8n-pose.pt")
+APP_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+pose_model = YOLO(os.path.join(APP_ROOT, "models", "yolov8n-pose.pt"))
 logger.info("YOLOv8 Pose model loaded.")
 
 # ------------------- Core Functions -------------------
@@ -52,7 +53,7 @@ def detect_keypoints(image):
     results = pose_model(image, verbose=False)
     keypoints_list = []
     for result in results:
-        if result.keypoints is not None:
+        if result.keypoints is not None and result.keypoints.conf is not None:
             for kp_tensor, conf_tensor in zip(result.keypoints.xy, result.keypoints.conf):
                 kp = kp_tensor.cpu().numpy()
                 conf = conf_tensor.cpu().numpy()
@@ -85,7 +86,7 @@ def process_image(image_input):
     if isinstance(image_input, str):
         image = cv2.imread(image_input)
     else:
-        image = image_input
+        image = image_input.copy() if image_input is not None else None
 
     if image is None:
         logger.warning("Failed to load image")
@@ -117,7 +118,7 @@ def process_image(image_input):
 
         label = (
             f"Person {person_id+1}: {distance/100:.2f} m"
-            if distance else f"Person {person_id+1}: N/A"
+            if distance is not None else f"Person {person_id+1}: N/A"
         )
 
         pos = tuple(map(int, keypoints[0])) if keypoints[0] else (10, 40 + 30 * person_id)

@@ -76,7 +76,7 @@ size_t base64_decode(const char *input, uint8_t *output) {
     int bits = 0;
 
     for (int i = 0; i < len; i++) {
-        int c = input[i];
+        int c = (unsigned char)input[i];
         if (c == '=' || B64index[c] == -1) continue; // skip invalid chars
 
         buf = (buf << 6) + B64index[c];
