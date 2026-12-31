@@ -56,8 +56,8 @@ def init_db():
             gps_accuracy REAL DEFAULT 0.0,
             status TEXT DEFAULT 'NEW',  -- NEW | PROCESSING | DONE | FAILED
             failed_reason TEXT DEFAULT '',
-            created_at TIMESTAMP DEFAULT (datetime('now', 'localtime')),
-            updated_at TIMESTAMP DEFAULT (datetime('now', 'localtime'))
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
 
@@ -72,7 +72,7 @@ def init_db():
             output_image_path TEXT,
             result_json TEXT,
             status TEXT DEFAULT 'SUCCESS',  -- SUCCESS | FAILED
-            created_at TIMESTAMP DEFAULT (datetime('now', 'localtime')),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (input_image_id) REFERENCES received_images(id)
         )
     """)
@@ -89,7 +89,7 @@ def init_db():
             latitude REAL DEFAULT 0.0,
             longitude REAL DEFAULT 0.0,
             status TEXT DEFAULT 'SUCCESS',
-            created_at TIMESTAMP DEFAULT (datetime('now', 'localtime')),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (input_image_id) REFERENCES received_images(id)
         )
     """)
@@ -106,7 +106,7 @@ def init_db():
             latitude REAL DEFAULT 0.0,
             longitude REAL DEFAULT 0.0,
             status TEXT DEFAULT 'SUCCESS',
-            created_at TIMESTAMP DEFAULT (datetime('now', 'localtime')),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (input_image_id) REFERENCES received_images(id)
         )
     """)
@@ -123,7 +123,7 @@ def init_db():
             latitude REAL DEFAULT 0.0,
             longitude REAL DEFAULT 0.0,
             status TEXT DEFAULT 'SUCCESS',
-            created_at TIMESTAMP DEFAULT (datetime('now', 'localtime')),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (input_image_id) REFERENCES received_images(id)
         )
     """)
@@ -140,7 +140,7 @@ def init_db():
             latitude REAL DEFAULT 0.0,
             longitude REAL DEFAULT 0.0,
             status TEXT DEFAULT 'SUCCESS',
-            created_at TIMESTAMP DEFAULT (datetime('now', 'localtime')),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (input_image_id) REFERENCES received_images(id)
         )
     """)
@@ -158,7 +158,7 @@ def init_db():
             latitude REAL DEFAULT 0.0,
             longitude REAL DEFAULT 0.0,
             status TEXT DEFAULT 'SUCCESS',
-            created_at TIMESTAMP DEFAULT (datetime('now', 'localtime')),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (input_image_id) REFERENCES received_images(id)
         )
     """)
@@ -171,7 +171,7 @@ def init_db():
             pipeline TEXT NOT NULL,  -- face_recognition | pose_distance | object_detection | infrared_detection | scene_change
             log_level TEXT DEFAULT 'INFO',  -- DEBUG | INFO | WARNING | ERROR | CRITICAL
             message TEXT NOT NULL,
-            created_at TIMESTAMP DEFAULT (datetime('now', 'localtime'))
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
 
@@ -184,7 +184,7 @@ def init_db():
             pipeline TEXT,
             event TEXT NOT NULL,  -- started | completed | failed | skipped
             details_json TEXT,
-            created_at TIMESTAMP DEFAULT (datetime('now', 'localtime')),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (input_image_id) REFERENCES received_images(id)
         )
     """)
@@ -214,8 +214,8 @@ def insert_received_image(filename, source="mqtt", path=None, data=None, latitud
     conn = get_connection()
     cursor = conn.cursor()
     cursor.execute("""
-        INSERT OR IGNORE INTO received_images (filename, source, path, data, latitude, longitude, gps_accuracy, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'), datetime('now', 'localtime'))
+        INSERT OR IGNORE INTO received_images (filename, source, path, data, latitude, longitude, gps_accuracy)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
     """, (filename, source, path, data, latitude, longitude, gps_accuracy))
     conn.commit()
     conn.close()
@@ -252,7 +252,7 @@ def mark_processing(image_id):
     cursor = conn.cursor()
     cursor.execute("""
         UPDATE received_images
-        SET status = 'PROCESSING', updated_at = datetime('now', 'localtime')
+        SET status = 'PROCESSING', updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
     """, (image_id,))
     conn.commit()
@@ -264,7 +264,7 @@ def mark_done(image_id):
     cursor = conn.cursor()
     cursor.execute("""
         UPDATE received_images
-        SET status = 'DONE', updated_at = datetime('now', 'localtime')
+        SET status = 'DONE', updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
     """, (image_id,))
     conn.commit()
@@ -276,7 +276,7 @@ def mark_failed(image_id, reason=""):
     cursor = conn.cursor()
     cursor.execute("""
         UPDATE received_images
-        SET status = 'FAILED', failed_reason = ?, updated_at = datetime('now', 'localtime')
+        SET status = 'FAILED', failed_reason = ?, updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
     """, (reason, image_id))
     conn.commit()
@@ -287,11 +287,9 @@ def get_all_images(limit=None):
     conn = get_connection()
     cursor = conn.cursor()
     query = "SELECT id, filename, source, path, latitude, longitude, status, created_at FROM received_images ORDER BY created_at DESC"
-    params = []
-    if limit is not None:
-        query += " LIMIT ?"
-        params.append(int(limit))
-    cursor.execute(query, params)
+    if limit:
+        query += f" LIMIT {limit}"
+    cursor.execute(query)
     rows = cursor.fetchall()
     conn.close()
     return rows
@@ -315,8 +313,8 @@ def insert_result_image(input_image_id, pipeline, output_image_bytes=None, outpu
     conn = get_connection()
     cursor = conn.cursor()
     cursor.execute("""
-        INSERT INTO result_images (input_image_id, pipeline, output_image_bytes, output_image_path, result_json, status, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))
+        INSERT INTO result_images (input_image_id, pipeline, output_image_bytes, output_image_path, result_json, status)
+        VALUES (?, ?, ?, ?, ?, ?)
     """, (input_image_id, pipeline, output_image_bytes, output_image_path,
           json.dumps(result_json, cls=NpEncoder) if result_json else None, status))
     conn.commit()
@@ -356,8 +354,8 @@ def insert_face_result(input_image_id, output_path, results, status="SUCCESS", o
         structured_results = {"latitude": latitude, "longitude": longitude, "faces": results}
         faces_len = len(results) if results else 0
     cursor.execute("""
-        INSERT INTO face_results (input_image_id, output_image_path, output_image_bytes, faces_detected, result_json, latitude, longitude, status, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))
+        INSERT INTO face_results (input_image_id, output_image_path, output_image_bytes, faces_detected, result_json, latitude, longitude, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     """, (input_image_id, output_path, output_image_bytes, faces_len,
           json.dumps(structured_results, cls=NpEncoder), latitude, longitude, status))
     conn.commit()
@@ -372,8 +370,8 @@ def insert_pose_result(input_image_id, output_path, persons_detected, distances,
     else:
         structured_distances = {"latitude": latitude, "longitude": longitude, "distances": distances}
     cursor.execute("""
-        INSERT INTO pose_results (input_image_id, output_image_path, output_image_bytes, persons_detected, distances, latitude, longitude, status, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))
+        INSERT INTO pose_results (input_image_id, output_image_path, output_image_bytes, persons_detected, distances, latitude, longitude, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     """, (input_image_id, output_path, output_image_bytes, persons_detected,
           json.dumps(structured_distances, cls=NpEncoder), latitude, longitude, status))
     conn.commit()
@@ -388,8 +386,8 @@ def insert_object_result(input_image_id, output_path, objects_detected, results_
     else:
         structured_results = {"latitude": latitude, "longitude": longitude, "objects": results_json}
     cursor.execute("""
-        INSERT INTO object_results (input_image_id, output_image_path, output_image_bytes, objects_detected, result_json, latitude, longitude, status, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))
+        INSERT INTO object_results (input_image_id, output_image_path, output_image_bytes, objects_detected, result_json, latitude, longitude, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     """, (input_image_id, output_path, output_image_bytes, objects_detected,
           json.dumps(structured_results, cls=NpEncoder), latitude, longitude, status))
     conn.commit()
@@ -399,13 +397,13 @@ def insert_object_result(input_image_id, output_path, objects_detected, results_
 def insert_infrared_result(input_image_id, output_path, objects_detected, results_json, status="SUCCESS", output_image_bytes=None, latitude=0.0, longitude=0.0):
     conn = get_connection()
     cursor = conn.cursor()
-    if isinstance(results_json, dict) and ("infrared_objects" in results_json or "objects" in results_json):
+    if isinstance(results_json, dict) and "objects" in results_json:
         structured_results = results_json
     else:
         structured_results = {"latitude": latitude, "longitude": longitude, "infrared_objects": results_json}
     cursor.execute("""
-        INSERT INTO infrared_results (input_image_id, output_image_path, output_image_bytes, objects_detected, result_json, latitude, longitude, status, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))
+        INSERT INTO infrared_results (input_image_id, output_image_path, output_image_bytes, objects_detected, result_json, latitude, longitude, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     """, (input_image_id, output_path, output_image_bytes, objects_detected,
           json.dumps(structured_results, cls=NpEncoder), latitude, longitude, status))
     conn.commit()
@@ -416,8 +414,8 @@ def insert_scene_change_result(input_image_id, output_path, change_score, detect
     conn = get_connection()
     cursor = conn.cursor()
     cursor.execute("""
-        INSERT INTO scene_change_results (input_image_id, output_image_path, output_image_bytes, change_score, detected_changes, result_json, latitude, longitude, status, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))
+        INSERT INTO scene_change_results (input_image_id, output_image_path, output_image_bytes, change_score, detected_changes, result_json, latitude, longitude, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (input_image_id, output_path, output_image_bytes, change_score, detected_changes,
           json.dumps(result_json, cls=NpEncoder), latitude, longitude, status))
     conn.commit()
@@ -430,8 +428,8 @@ def insert_result_log(pipeline, log_level, message):
     conn = get_connection()
     cursor = conn.cursor()
     cursor.execute("""
-        INSERT INTO result_logs (pipeline, log_level, message, created_at)
-        VALUES (?, ?, ?, datetime('now', 'localtime'))
+        INSERT INTO result_logs (pipeline, log_level, message)
+        VALUES (?, ?, ?)
     """, (pipeline, log_level, message))
     conn.commit()
     conn.close()
@@ -465,8 +463,8 @@ def insert_processing_event(input_image_id, pipeline, event, details=None):
     conn = get_connection()
     cursor = conn.cursor()
     cursor.execute("""
-        INSERT INTO processing_log (input_image_id, pipeline, event, details_json, created_at)
-        VALUES (?, ?, ?, ?, datetime('now', 'localtime'))
+        INSERT INTO processing_log (input_image_id, pipeline, event, details_json)
+        VALUES (?, ?, ?, ?)
     """, (input_image_id, pipeline, event,
           json.dumps(details, cls=NpEncoder) if details else None))
     conn.commit()

@@ -80,8 +80,7 @@ V1_CHUNK_HEADER_LEN = 3
 
 
 def log(msg: str) -> None:
-    # ts = datetime.now().strftime("%H:%M:%S.%f")[:-3]
-    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
+    ts = datetime.now().strftime("%H:%M:%S.%f")[:-3]
     print(f"[{ts}] {msg}")
 
 
@@ -154,28 +153,15 @@ class ImageAssembler:
         if chunk_id == 1:
             looks_v2 = len(body) >= 5 and body[3:5] == V2_MAGIC
             if self._decrypt_enabled() and looks_v2:
-                if self.state == STATE_ASSEMBLING:
-                    self.img_aborted += 1
-                    self._reset_v1("new v2 image interrupted previous v1")
                 self.assembly_mode = "v2"
             elif self.decrypt_mode == "decrypt":
-                if looks_v2 and not _CRYPTO_IMPORT_OK:
-                    log("[REJECT] v2 encrypted image received but image_crypto is unavailable")
-                    self._reset_v1("crypto unavailable (decrypt required)")
-                    return None
-                elif looks_v2:
-                    if self.state == STATE_ASSEMBLING:
-                        self.img_aborted += 1
-                        self._reset_v1("new v2 image interrupted previous v1")
+                if looks_v2:
                     self.assembly_mode = "v2"
                 else:
                     log("[REJECT] plaintext image received but DECRYPT_MODE='decrypt'")
                     self._reset_v1("plaintext rejected (decrypt required)")
                     return None
             else:
-                if self.v2_active:
-                    self.img_aborted += 1
-                    self._reset_v2("new v1 image interrupted previous v2")
                 self.assembly_mode = "v1"
 
         if self.assembly_mode == "v2":
@@ -408,9 +394,9 @@ class ImageAssembler:
         return self._save_image(jpeg_data, latitude, longitude)
 
     def _save_image(self, img_bytes: bytes, latitude=None, longitude=None) -> Path | None:
-        next_num = self.img_saved + 1
+        self.img_saved += 1
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        filename = f"image_{timestamp}_{next_num:04d}.jpg"
+        filename = f"image_{timestamp}_{self.img_saved:04d}.jpg"
         self.last_saved_path = None
         log(f"[DB] Persisting image {filename} to database")
 
@@ -424,7 +410,6 @@ class ImageAssembler:
                     latitude=latitude or 0.0,
                     longitude=longitude or 0.0,
                 )
-                self.img_saved = next_num
                 log("[DB] Image saved to database")
             except Exception as db_err:
                 log(f"[WARN] Failed to save to DB: {db_err}")

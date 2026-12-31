@@ -228,8 +228,8 @@ def reset_to_hunting(reason=""):
 def save_image_to_db(img_bytes, latitude=None, longitude=None):
     global img_saved
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    next_num = img_saved + 1
-    filename = f"image_{timestamp}_{next_num:04d}.jpg"
+    img_saved += 1
+    filename = f"image_{timestamp}_{img_saved:04d}.jpg"
     log(f"[DB ] Persisting {filename} ({len(img_bytes)} bytes)")
     if _DB_IMPORT_OK:
         try:
@@ -241,7 +241,6 @@ def save_image_to_db(img_bytes, latitude=None, longitude=None):
                 latitude=latitude or 0.0,
                 longitude=longitude or 0.0,
             )
-            img_saved = next_num
             log("[DB ] Image saved to database")
         except Exception as db_err:
             log(f"[WARN] Failed to save to DB: {db_err}")
@@ -273,22 +272,12 @@ def process_payload(payload):
     if chunk_id == 1:
         looks_v2 = len(payload) >= 5 and payload[3:5] == V2_MAGIC
         if _decrypt_enabled() and looks_v2:
-            if assembly_mode == "v1" and state == STATE_ASSEMBLING:
-                img_aborted += 1
-                reset_to_hunting("new v2 image interrupted previous v1")
             assembly_mode = "v2"
         elif DECRYPT_MODE == "decrypt":
-            if looks_v2 and not _CRYPTO_IMPORT_OK:
-                log("[REJECT] v2 encrypted image received but image_crypto is unavailable")
-                reset_to_hunting("crypto unavailable (decrypt required)")
-            else:
-                log("[REJECT] plaintext image received but DECRYPT_MODE='decrypt'")
-                reset_to_hunting("plaintext rejected (decrypt required)")
+            log("[REJECT] plaintext image received but DECRYPT_MODE='decrypt'")
+            reset_to_hunting("plaintext rejected (decrypt required)")
             return
         else:
-            if assembly_mode == "v2" and v2_active:
-                img_aborted += 1
-                _v2_reset("new v1 image interrupted previous v2")
             assembly_mode = "v1"
 
     if assembly_mode == "v2":
@@ -328,16 +317,14 @@ def process_payload(payload):
         log(f"[GPS ] Latitude : {latitude:.8f}")
         log(f"[GPS ] Longitude: {longitude:.8f}")
 
-        pct = (len(image_buffer) * 100) // total_img_len if total_img_len > 0 else 0
+        pct = (len(image_buffer) * 100) // total_img_len
         log(
             f"[ASSEMBLE] Chunk 1 — "
             f"{len(image_buffer)} / "
             f"{total_img_len} B "
             f"({pct}%)"
         )
-        if total_img_len <= 0 or len(image_buffer) < total_img_len:
-            return
-        # Single-chunk v1 image: fall through to completion logic below
+        return
 
     # ---- HUNTING MODE ----
 

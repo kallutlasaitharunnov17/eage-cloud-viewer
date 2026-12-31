@@ -31,39 +31,27 @@ static double NMEA_To_Decimal(double value)
     return deg + (min / 60.0);
 }
 
-static int Split_NMEA_Fields(char *str, char *field[], int max_fields)
-{
-    int count = 0;
-    if (!str || max_fields <= 0)
-        return 0;
-
-    field[count++] = str;
-    while (*str && count < max_fields)
-    {
-        if (*str == ',')
-        {
-            *str = '\0';
-            field[count++] = str + 1;
-        }
-        str++;
-    }
-    return count;
-}
-
 static void Parse_RMC(char *str)
 {
+    char *token;
     char *field[20];
-    int count = Split_NMEA_Fields(str, field, 20);
+    int count = 0;
+
+    token = strtok(str, ",");
+
+    while(token && count < 20)
+    {
+        field[count++] = token;
+        token = strtok(NULL, ",");
+    }
 
     if(count < 10)
         return;
 
     gps.valid = (field[2][0] == 'A');
 
-    strncpy(gps.utc_time, field[1], sizeof(gps.utc_time) - 1);
-    gps.utc_time[sizeof(gps.utc_time) - 1] = '\0';
-    strncpy(gps.date, field[9], sizeof(gps.date) - 1);
-    gps.date[sizeof(gps.date) - 1] = '\0';
+    strcpy(gps.utc_time, field[1]);
+    strcpy(gps.date, field[9]);
 
     if(gps.valid)
     {
@@ -85,8 +73,17 @@ static void Parse_RMC(char *str)
 
 static void Parse_GGA(char *str)
 {
+    char *token;
     char *field[20];
-    int count = Split_NMEA_Fields(str, field, 20);
+    int count = 0;
+
+    token = strtok(str, ",");
+
+    while(token && count < 20)
+    {
+        field[count++] = token;
+        token = strtok(NULL, ",");
+    }
 
     if(count < 10)
         return;

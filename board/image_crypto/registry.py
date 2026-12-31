@@ -45,7 +45,7 @@ def get_cipher(algo_id: int) -> AEADCipher:
 
 def resolve_algo_id(value) -> int:
     """Accept an int algo_id or a case-insensitive algorithm name -> algo_id."""
-    if isinstance(value, int) and not isinstance(value, bool):
+    if isinstance(value, int):
         if value not in _REGISTRY:
             raise KeyError(f"Unknown algo_id={value}. Registered: {sorted(_REGISTRY)}")
         return value

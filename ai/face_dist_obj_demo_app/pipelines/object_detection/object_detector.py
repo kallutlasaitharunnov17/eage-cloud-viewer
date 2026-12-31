@@ -5,8 +5,7 @@ import numpy as np
 from typing import List, Dict, Any, Optional, Tuple, Union
 
 
-_APP_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-model = YOLO(os.path.join(_APP_ROOT, "models", "yolo12n.pt"))
+model = YOLO("models/yolo12n.pt")
 
 
 def run_object_detection(image_input: Union[str, np.ndarray],

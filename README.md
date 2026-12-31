@@ -108,7 +108,7 @@ The automated intelligence suite continuously processes incoming surveillance st
    * Uses **YOLOv8 Pose** (`models/yolov8n-pose.pt`) to detect 17 skeletal keypoint joints.
    * Calculates keypoint pixel dimensions and applies pinhole camera focal length geometry (`FOCAL_LENGTH = 896.0`) to estimate physical range/distance in meters.
 
-3. **📦 General RGB Object Detection (`pipelines/object_detection/object_detector.py`)**:
+3. **📦 General RGB Object Detection (`pipelines/object_detection.py`)**:
    * Uses **YOLOv12n / YOLOv8** to identify tactical targets, vehicles, equipment, and personnel in standard optical daylight feeds.
 
 4. **🔥 Thermal / Infrared Object Detection (`pipelines/infrared_detection.py`)**:
@@ -149,7 +149,7 @@ python Image_decoder_with_GPS.py
 ### 4. Launch MQTT - reception directly from broker 
 Run from the repository root 
 ```bash
-cd board/broker_receiver
+cd board/brocker_receiver
 python mqtt_image_receiver.py
 ```
 This connects directly to the HiveMQ broker, subscribes to the `image/data` topic, reassembles incoming image chunks, decrypts V2 envelopes transparently, and stores the reconstructed JPEGs + GPS metadata into `ai/vision2.db`. No serial modem, no GSM link, and no model downloads required.

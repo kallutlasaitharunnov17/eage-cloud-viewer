@@ -43,25 +43,6 @@ IMAGES_DIR = "database (ai/vision2.db)"
 
 REFRESH_INTERVAL = 3  # seconds
 
-#  image save
-
-# Local image storage
-RESULTS_DIR = os.path.join(current_dir, "results")
-
-RESULT_FOLDERS = [
-    "original",
-    "face",
-    "pose",
-    "object",
-    "infrared",
-    "scene_change"
-]
-
-for folder in RESULT_FOLDERS:
-    os.makedirs(
-        os.path.join(RESULTS_DIR, folder),
-        exist_ok=True
-    )
 
 def image_bytes_from_path(image_path):
     """Read image file as bytes."""
@@ -80,33 +61,6 @@ def image_bytes_from_array(image_np):
     except Exception:
         return None
 
-# -------- NEW CODE START --------
-
-def save_local_image(folder, image_id, image_bytes):
-
-    if not image_bytes:
-        return None
-
-    output_dir = os.path.join(RESULTS_DIR, folder)
-    os.makedirs(output_dir, exist_ok=True)
-
-    output_path = os.path.join(
-        output_dir,
-        f"image_{image_id}.jpg"
-    )
-
-    try:
-        with open(output_path, "wb") as f:
-            f.write(image_bytes)
-
-        print(f"[IMAGE SAVED] {output_path}")
-        return output_path
-
-    except OSError as e:
-        print(f"[SAVE ERROR] {e}")
-        return None
-
-# -------- NEW CODE END --------
 
 def discover_new_images_from_db():
     """Get new images from the database."""
@@ -168,21 +122,8 @@ def process_image_with_db(image_row):
         return False
 
     insert_processing_event(image_id, "app", "started", {"pipeline": "all"})
-    mark_processing(image_id)
 
     try:
-                # -------- NEW CODE START --------
-
-        original_bytes = image_bytes_from_array(image_np)
-
-        save_local_image(
-            "original",
-            image_id,
-            original_bytes
-        )
-
-        # -------- NEW CODE END --------
-
         # -------- Face Recognition --------
         insert_processing_event(image_id, "face_recognition", "started")
         img_face, face_results = recognize_faces_in_image(image_np)
@@ -192,16 +133,6 @@ def process_image_with_db(image_row):
             "faces": face_results,
         }
         face_img_bytes = image_bytes_from_array(img_face) if img_face is not None else None
-        # -------- NEW CODE START --------
-
-        save_local_image(
-            "face",
-            image_id,
-            face_img_bytes
-        )
-
-        # -------- NEW CODE END --------
-
         insert_face_result(
             image_id, None, face_results, status="SUCCESS",
             output_image_bytes=face_img_bytes, latitude=latitude, longitude=longitude
@@ -219,18 +150,6 @@ def process_image_with_db(image_row):
             "distances": distances,
         }
         pose_img_bytes = image_bytes_from_array(img_pose) if img_pose is not None else None
-
-         # -------- NEW CODE START --------
-
-        save_local_image(
-            "pose",
-            image_id,
-            pose_img_bytes
-        )
-
-        # -------- NEW CODE END --------
-
-
         insert_pose_result(
             image_id, None, len(distances), distances, status="SUCCESS",
             output_image_bytes=pose_img_bytes, latitude=latitude, longitude=longitude
@@ -248,17 +167,6 @@ def process_image_with_db(image_row):
             "objects": obj_results,
         }
         obj_img_bytes = image_bytes_from_array(img_obj) if img_obj is not None else None
-
-              # -------- NEW CODE START --------
-
-        save_local_image(
-            "object",
-            image_id,
-            obj_img_bytes
-        )
-
-        # -------- NEW CODE END --------
-
         insert_object_result(
             image_id, None, len(obj_results), obj_results, status="SUCCESS",
             output_image_bytes=obj_img_bytes, latitude=latitude, longitude=longitude
@@ -276,17 +184,6 @@ def process_image_with_db(image_row):
             "infrared_objects": ir_results,
         }
         ir_img_bytes = image_bytes_from_array(img_ir) if img_ir is not None else None
-
-         # -------- NEW CODE START --------
-
-        save_local_image(
-            "infrared",
-            image_id,
-            ir_img_bytes
-        )
-
-        # -------- NEW CODE END --------
-
         insert_infrared_result(
             image_id, None, len(ir_results), ir_results, status="SUCCESS",
             output_image_bytes=ir_img_bytes, latitude=latitude, longitude=longitude
@@ -298,34 +195,15 @@ def process_image_with_db(image_row):
         # -------- Scene Change Detection --------
         insert_processing_event(image_id, "scene_change", "started")
         try:
-            scene_result = detect_scene_changes(
-                image_np,
-                image_np,
-                reference_gps=(latitude, longitude),
-                current_gps=(latitude, longitude),
-            )
+            scene_result = detect_scene_changes(image_np, image_np, latitude, longitude)
             scene_change_score = scene_result.get("summary", {}).get("total_changes", 0)
-            detected_changes_list = scene_result.get("summary", {}).get("detected_changes", [])
-            scene_detected_changes = len(detected_changes_list) if isinstance(detected_changes_list, list) else int(detected_changes_list or 0)
+            scene_detected_changes = scene_result.get("summary", {}).get("detected_changes", 0)
             scene_img_bytes = image_bytes_from_array(scene_result.get("annotated_image")) if scene_result.get("annotated_image") is not None else None
-
-            
-              # -------- NEW CODE START --------
-
-            save_local_image(
-                "scene_change",
-                image_id,
-                scene_img_bytes
-            )
-
-            # -------- NEW CODE END --------
-            
-            scene_report = scene_result.get("report", scene_result.get("summary", {}))
             insert_scene_change_result(
-                image_id, None, scene_change_score, scene_detected_changes, scene_report,
+                image_id, None, scene_change_score, scene_detected_changes, scene_result,
                 status="SUCCESS", output_image_bytes=scene_img_bytes, latitude=latitude, longitude=longitude
             )
-            insert_result_image(image_id, "scene_change", output_image_bytes=scene_img_bytes, result_json=scene_report)
+            insert_result_image(image_id, "scene_change", output_image_bytes=scene_img_bytes, result_json=scene_result)
             insert_processing_event(image_id, "scene_change", "completed", {"changes": scene_change_score})
             insert_result_log("scene_change", "INFO", f"Scene change score: {scene_change_score} in {filename}")
         except Exception as scene_err:
@@ -377,7 +255,7 @@ else:
     st.subheader(f"Processing: {filename}")
     st.write(
         f"**Source:** `{source}` | "
-        f"**GPS Coordinates:** Latitude: `{(latitude or 0.0):.8f}`, Longitude: `{(longitude or 0.0):.8f}`"
+        f"**GPS Coordinates:** Latitude: `{latitude:.8f}`, Longitude: `{longitude:.8f}`"
     )
 
     success = process_image_with_db(row)

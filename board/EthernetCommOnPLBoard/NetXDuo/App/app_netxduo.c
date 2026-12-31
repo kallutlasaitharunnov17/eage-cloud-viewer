@@ -594,7 +594,6 @@ static UINT camera_connect(void)
     if (status != NX_SUCCESS)
     {
         printf("Socket bind failed: %u\r\n", status);
-        nx_tcp_socket_delete(&camera_socket);
         return status;
     }
 
@@ -605,7 +604,6 @@ static UINT camera_connect(void)
     {
         printf("Socket connect failed: %u\r\n", status);
         nx_tcp_client_socket_unbind(&camera_socket);
-        nx_tcp_socket_delete(&camera_socket);
     }
     else
     {
@@ -644,7 +642,7 @@ static UINT camera_fetch_snapshot(UCHAR *buffer, ULONG buf_size, ULONG *image_le
     NX_PACKET *packet;
     ULONG total_received = 0;
     ULONG packet_length;
-    CHAR data_buf[PAYLOAD_SIZE + 1];
+    CHAR data_buf[1024];
     UINT header_skipped = NX_FALSE;
     ULONG content_length = 0;
 
@@ -675,8 +673,6 @@ static UINT camera_fetch_snapshot(UCHAR *buffer, ULONG buf_size, ULONG *image_le
         }
 
         nx_packet_data_retrieve(recv_packet, data_buf, &packet_length);
-        if (packet_length >= sizeof(data_buf))
-            packet_length = sizeof(data_buf) - 1;
         data_buf[packet_length] = '\0';
 
         if (!header_skipped)

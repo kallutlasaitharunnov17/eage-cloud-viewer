@@ -50,7 +50,7 @@ def detect_shoulders(image, confidence_threshold=0.3):
         pose_results = pose_model(person_roi, verbose=False)
         
         for result in pose_results:
-            if result.keypoints is not None and result.keypoints.conf is not None and len(result.keypoints.xy) > 0:
+            if result.keypoints is not None:
                 keypoints = result.keypoints.xy[0].cpu().numpy()
                 
                 # Get shoulder points (if visible)
