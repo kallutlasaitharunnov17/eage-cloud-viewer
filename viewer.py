@@ -158,7 +158,14 @@ if not st.session_state.authenticated:
 
             else:
 
-                st.error("Invalid username or password")
+                 st.error("Database connection failed.")
+
+    st.write("Error Type:", type(e).__name__)
+
+    st.write(
+        "Error Code:",
+        getattr(e, "code", "Not available")
+    )
 
     st.stop()
 
