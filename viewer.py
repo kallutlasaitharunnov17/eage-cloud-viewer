@@ -227,7 +227,19 @@ def dashboard():
         )
         captures = response.data or []
     except Exception as exc:
-        st.warning(f"Cloud records unavailable ({type(exc).__name__}).")
+    import traceback
+
+    st.error("Cloud records unavailable")
+    st.write("Error Type:", type(exc).__name__)
+
+    frames = traceback.extract_tb(exc.__traceback__)
+
+    for frame in frames[-3:]:
+        st.write(
+            f"Function: {frame.name}, "
+            f"Line: {frame.lineno}"
+        )
+        # st.warning(f"Cloud records unavailable ({type(exc).__name__}).")
         st.session_state.pop("reader_client", None)
         return
 
