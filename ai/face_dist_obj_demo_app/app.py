@@ -273,14 +273,37 @@
 
 
 
-
-
-
 import streamlit as st
 import os
 import time
 import sys
 import json
+# Cloud viewer mode: route before importing OpenCV or any AI models.
+# The existing AI application below remains unchanged for local usage.
+import runpy
+from pathlib import Path
+
+_repo_root = Path(__file__).resolve().parents[2]
+_on_community_cloud = Path(__file__).resolve().as_posix().startswith("/mount/src/")
+_app_mode = os.environ.get(
+    "EAGE_APP_MODE",
+    "viewer" if _on_community_cloud else "ai",
+).strip().lower()
+
+if _app_mode == "viewer":
+    _viewer_path = _repo_root / "viewer.py"
+    if not _viewer_path.is_file():
+        st.error("Cloud viewer file not found at the repository root.")
+        st.stop()
+
+    if str(_repo_root) not in sys.path:
+        sys.path.insert(0, str(_repo_root))
+
+    # Reuse the existing authenticated viewer and its MQTT / storage modes.
+    runpy.run_path(str(_viewer_path), run_name="__main__")
+    st.stop()
+
+# Local AI mode: retain the original imports and processing functions.
 import cv2
 import numpy as np
 from datetime import datetime
@@ -547,4 +570,6 @@ render_db_results(active_image_id)
 
 # ------------------ Auto Refresh Loop ------------------
 time.sleep(REFRESH_INTERVAL)
+st.rerun()
+
 st.rerun()
